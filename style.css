@@ -143,10 +143,30 @@ form { margin-top: 0.8rem; }
 .profile-card { margin-top: 0.85rem; padding: 0.8rem; border: 1px solid var(--border); border-radius: 13px; }
 .profile-avatar { width: 42px; height: 42px; }
 .settings-section { margin-top: 0.95rem; padding-top: 0.85rem; border-top: 1px solid var(--border); }
-.category-groups { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin-top: 0.85rem; }
-.pills { display: flex; flex-wrap: wrap; gap: 0.25rem; margin-top: 0.35rem; }
-.pills li { padding: 0.18rem 0.45rem; border-radius: 8px; background: var(--accent-soft); color: var(--accent); font-size: 0.75rem; overflow-wrap: anywhere; }
-.pills .empty-pill { color: var(--muted); background: transparent; padding-left: 0; }
+.category-groups {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  margin-top: 1.15rem;
+}
+
+.category-list { display: grid; gap: 0.4rem; margin-top: 0.45rem; }
+.category-row { border: 1px solid var(--border); border-radius: 12px; padding: 0.35rem 0.55rem; }
+.category-row-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.2rem 0.4rem; }
+.category-name { font-size: 0.86rem; font-weight: 650; overflow-wrap: anywhere; }
+.category-actions { display: flex; flex-wrap: wrap; gap: 0.2rem; }
+.category-actions button { font-size: 0.77rem; padding-inline: 0.46rem; }
+.category-row-header button { border-color: transparent; color: var(--accent); }
+.category-row-header button:hover { background: var(--accent-soft); }
+.category-row-header .category-delete { color: var(--expense); }
+.category-row-header .category-delete:hover { background: var(--expense-soft); }
+.category-editor { margin: 0.35rem 0 0.3rem; }
+.category-editor input { margin-top: 0.25rem; }
+.category-editor .category-actions { margin-top: 0.38rem; }
+
+@media (max-width: 620px) {
+  .category-groups { grid-template-columns: 1fr; }
+}
 
 .list-heading { align-items: flex-end; margin-bottom: 0.6rem; }
 .filter-group { min-width: min(100%, 125px); }

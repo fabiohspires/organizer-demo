@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Organizer · Controle de gastos</title>
-    <link rel="stylesheet" href="./style.css?v=configuracoes-limpas-1">
+    <link rel="stylesheet" href="./style.css?v=categorias-1">
   </head>
   <body>
     <main>
@@ -126,8 +126,8 @@
           <h1 id="settings-title" tabindex="-1">Configurações</h1>
         </div>
         <div class="settings-section">
-          <h3>Categorias personalizadas</h3>
-          <p class="hint">Crie uma categoria para aparecer na lista de entradas ou despesas.</p>
+          <h2>Categorias</h2>
+          <p class="hint">Crie, renomeie ou exclua categorias de entradas e despesas. Excluir uma categoria não apaga seus lançamentos.</p>
           <form id="category-form">
             <div class="grid">
               <div>
@@ -146,14 +146,20 @@
           </form>
           <p id="category-status" class="notice" role="status"></p>
           <div class="category-groups">
-            <div><h4>Despesas</h4><ul class="pills" id="custom-expenses"></ul></div>
-            <div><h4>Entradas</h4><ul class="pills" id="custom-incomes"></ul></div>
+            <section aria-labelledby="expense-categories-title">
+              <h3 id="expense-categories-title">Despesas</h3>
+              <ul class="category-list" id="expense-categories"></ul>
+            </section>
+            <section aria-labelledby="income-categories-title">
+              <h3 id="income-categories-title">Entradas</h3>
+              <ul class="category-list" id="income-categories"></ul>
+            </section>
           </div>
         </div>
       </section>
 
     </main>
 
-    <script src="./script.js?v=configuracoes-limpas-1"></script>
+    <script src="./script.js?v=categorias-1"></script>
   </body>
 </html>

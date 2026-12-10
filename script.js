@@ -51,80 +51,238 @@ const categoryForm = document.getElementById('category-form');
 const newCategoryType = document.getElementById('new-category-type');
 const newCategoryName = document.getElementById('new-category-name');
 const categoryStatus = document.getElementById('category-status');
-const customExpenseList = document.getElementById('custom-expenses');
-const customIncomeList = document.getElementById('custom-incomes');
+const expenseCategoryList = document.getElementById('expense-categories');
+const incomeCategoryList = document.getElementById('income-categories');
 
 const CATEGORY_STORAGE_KEY = STORAGE_KEY + '-categorias';
+const categoryCollator = new Intl.Collator('pt-BR', { sensitivity: 'base' });
 let categoryLoadFailed = false;
-let customCategories = loadCustomCategories();
+let categoryCatalog = loadCategoryCatalog();
 
-function loadCustomCategories() {
+function isValidCategoryName(name) {
+  return typeof name === 'string' && Boolean(name.trim()) && name.length <= 40;
+}
+
+function legacyCategoryId(name) {
+  return 'legacy:' + name;
+}
+
+function defaultCategoryCatalog(legacy = {}) {
+  const migrate = (defaults, custom) => {
+    const names = Array.isArray(custom) ? custom.filter(isValidCategoryName) : [];
+    return [...new Set([...defaults, ...names])].map((name) => ({
+      id: legacyCategoryId(name), name, archived: false,
+    }));
+  };
+  return {
+    expense: migrate(EXPENSE_CATEGORIES, legacy.expense),
+    income: migrate(INCOME_CATEGORIES, legacy.income),
+  };
+}
+
+function isValidCategoryList(list) {
+  return Array.isArray(list) &&
+    list.every((category) => category && typeof category.id === 'string' && category.id &&
+      isValidCategoryName(category.name) && typeof category.archived === 'boolean') &&
+    new Set(list.map((category) => category.id)).size === list.length;
+}
+
+function loadCategoryCatalog() {
   try {
     const raw = JSON.parse(localStorage.getItem(CATEGORY_STORAGE_KEY) ?? '{}');
-    const safeList = (value) => Array.isArray(value)
-      ? value.filter((name) => typeof name === 'string' && name.trim() && name.length <= 40)
-      : [];
-    return { income: safeList(raw?.income), expense: safeList(raw?.expense) };
+    if (raw?.version === 2 && isValidCategoryList(raw.income) && isValidCategoryList(raw.expense)) {
+      return { income: raw.income, expense: raw.expense };
+    }
+    if (raw && typeof raw === 'object' && !Array.isArray(raw) && !('version' in raw) &&
+        ['income', 'expense'].every((type) => !(type in raw) || Array.isArray(raw[type]))) {
+      return defaultCategoryCatalog(raw);
+    }
+    throw new Error('Formato de categorias inválido');
   } catch {
     categoryLoadFailed = true;
-    return { income: [], expense: [] };
+    return defaultCategoryCatalog();
   }
 }
 
 function categoriesFor(type) {
-  const defaults = type === 'income' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
-  return [...defaults, ...customCategories[type]];
+  return categoryCatalog[type].filter((category) => !category.archived);
 }
 
-function renderCustomCategories() {
-  for (const [type, list] of [['expense', customExpenseList], ['income', customIncomeList]]) {
+function categoryForMovement(movement) {
+  // Categorias arquivadas ainda identificam os lançamentos do histórico.
+  const id = movement.categoryId ?? (movement.category ? legacyCategoryId(movement.category) : null);
+  const type = isIncome(movement) ? 'income' : 'expense';
+  return categoryCatalog[type].find((category) => category.id === id)?.name || movement.category;
+}
+
+function displayDescription(movement) {
+  return movement.usesCategoryName ? categoryForMovement(movement) || movement.desc : movement.desc;
+}
+
+function applyCategoryChange(type, nextList, message, focusId) {
+  const next = { ...categoryCatalog, [type]: nextList };
+  try {
+    if (categoryLoadFailed) throw new Error('Categorias não carregadas');
+    localStorage.setItem(CATEGORY_STORAGE_KEY, JSON.stringify({ version: 2, ...next }));
+  } catch {
+    categoryStatus.textContent = 'Não foi possível salvar as categorias neste navegador.';
+    return false;
+  }
+
+  categoryCatalog = next;
+  renderCategories(type, focusId);
+  if (!movementPanel.hidden && movementType === type) {
+    const selected = categoryInput.value;
+    const active = categoriesFor(type);
+    renderCategoryOptions(active);
+    categoryInput.value = active.some((category) => category.id === selected) ? selected : '';
+  }
+  renderExpenseList();
+  categoryStatus.textContent = message;
+  return true;
+}
+
+function getCategoryName(type, field, exceptId) {
+  const name = field.value.trim().replace(/\s+/g, ' ');
+  if (!isValidCategoryName(name)) {
+    categoryStatus.textContent = 'Digite um nome de até 40 caracteres.';
+  } else if (categoriesFor(type).some((category) =>
+    category.id !== exceptId && categoryCollator.compare(category.name, name) === 0
+  )) {
+    categoryStatus.textContent = 'Essa categoria já existe para esse tipo de lançamento.';
+  } else {
+    return name;
+  }
+  field.focus();
+  return null;
+}
+
+function categoryAction(label, className = '') {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = className;
+  button.textContent = label;
+  return button;
+}
+
+function createCategoryRow(type, category) {
+  const row = document.createElement('li');
+  const header = document.createElement('div');
+  const name = document.createElement('span');
+  const actions = document.createElement('div');
+  const rename = categoryAction('Renomear');
+  const remove = categoryAction('Excluir', 'category-delete');
+  const editor = document.createElement('form');
+  const label = document.createElement('label');
+  const field = document.createElement('input');
+  const editorActions = document.createElement('div');
+  const save = categoryAction('Salvar', 'secondary-button');
+  const cancel = categoryAction('Cancelar');
+
+  row.className = 'category-row';
+  header.className = 'category-row-header';
+  name.className = 'category-name';
+  name.textContent = category.name;
+  actions.className = editorActions.className = 'category-actions';
+  rename.setAttribute('aria-label', 'Renomear categoria: ' + category.name);
+  rename.setAttribute('aria-expanded', 'false');
+  remove.setAttribute('aria-label', 'Excluir categoria: ' + category.name);
+  editor.className = 'category-editor';
+  editor.hidden = true;
+  label.textContent = 'Novo nome';
+  field.required = true;
+  field.maxLength = 40;
+  label.append(field);
+  save.type = 'submit';
+  editorActions.append(save, cancel);
+  editor.append(label, editorActions);
+
+  function closeEditor() {
+    editor.hidden = true;
+    rename.setAttribute('aria-expanded', 'false');
+    rename.focus();
+  }
+
+  rename.addEventListener('click', () => {
+    if (!editor.hidden) {
+      closeEditor();
+      return;
+    }
+    field.value = category.name;
+    categoryStatus.textContent = '';
+    editor.hidden = false;
+    rename.setAttribute('aria-expanded', 'true');
+    field.focus();
+    field.select();
+  });
+  cancel.addEventListener('click', closeEditor);
+  editor.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const nextName = getCategoryName(type, field, category.id);
+    if (!nextName) return;
+    if (nextName === category.name) {
+      closeEditor();
+      return;
+    }
+    const nextList = categoryCatalog[type].map((item) =>
+      item.id === category.id ? { ...item, name: nextName } : item
+    );
+    applyCategoryChange(type, nextList, 'Categoria renomeada para ' + nextName + '.', category.id);
+  });
+  remove.addEventListener('click', () => {
+    if (!confirm('Excluir a categoria “' + category.name + '”? Os lançamentos já registrados serão mantidos.')) {
+      return;
+    }
+    const active = categoriesFor(type);
+    const index = active.findIndex((item) => item.id === category.id);
+    const nextFocus = active[index + 1] ?? active[index - 1];
+    const nextList = categoryCatalog[type].map((item) =>
+      item.id === category.id ? { ...item, archived: true } : item
+    );
+    if (applyCategoryChange(type, nextList, 'Categoria excluída. Seus lançamentos foram mantidos.', nextFocus?.id) &&
+        !nextFocus) {
+      newCategoryName.focus();
+    }
+  });
+
+  actions.append(rename, remove);
+  header.append(name, actions);
+  row.append(header, editor);
+  return { row, rename };
+}
+
+function renderCategories(focusType, focusId) {
+  if (categoryLoadFailed) {
+    categoryStatus.textContent = 'Não consegui carregar suas categorias neste navegador. Nenhuma alteração será salva.';
+  }
+  for (const [type, list] of [['expense', expenseCategoryList], ['income', incomeCategoryList]]) {
     list.replaceChildren();
-    if (!customCategories[type].length) {
+    const active = categoriesFor(type);
+    if (!active.length) {
       const empty = document.createElement('li');
-      empty.className = 'empty-pill';
-      empty.textContent = 'Nenhuma categoria criada.';
+      empty.className = 'hint';
+      empty.textContent = 'Nenhuma categoria cadastrada.';
       list.append(empty);
       continue;
     }
-    for (const name of customCategories[type]) {
-      const item = document.createElement('li');
-      item.textContent = name;
-      list.append(item);
+    for (const category of active) {
+      const { row, rename } = createCategoryRow(type, category);
+      list.append(row);
+      if (type === focusType && category.id === focusId) rename.focus();
     }
   }
 }
 
-function saveCustomCategory(event) {
+function saveNewCategory(event) {
   event.preventDefault();
   const type = newCategoryType.value === 'income' ? 'income' : 'expense';
-  const name = newCategoryName.value.trim().replace(/\s+/g, ' ');
-  if (!name) {
-    categoryStatus.textContent = 'Digite o nome da categoria.';
+  const name = getCategoryName(type, newCategoryName);
+  if (!name) return;
+  const nextList = [...categoryCatalog[type], { id: 'category:' + createId(), name, archived: false }];
+  if (applyCategoryChange(type, nextList, 'Categoria cadastrada: ' + name + '.')) {
+    newCategoryName.value = '';
     newCategoryName.focus();
-    return;
   }
-  const collator = new Intl.Collator('pt-BR', { sensitivity: 'base' });
-  if (categoriesFor(type).some((category) => collator.compare(category, name) === 0)) {
-    categoryStatus.textContent = 'Essa categoria já existe para esse tipo de lançamento.';
-    return;
-  }
-  const next = { ...customCategories, [type]: [...customCategories[type], name] };
-  try {
-    if (categoryLoadFailed) throw new Error('Categorias não carregadas');
-    localStorage.setItem(CATEGORY_STORAGE_KEY, JSON.stringify(next));
-  } catch {
-    categoryStatus.textContent = 'Não foi possível salvar a categoria neste navegador.';
-    return;
-  }
-  customCategories = next;
-  newCategoryName.value = '';
-  renderCustomCategories();
-  if (!movementPanel.hidden && movementType === type) {
-    const selected = categoryInput.value;
-    renderCategoryOptions(categoriesFor(type));
-    categoryInput.value = selected;
-  }
-  categoryStatus.textContent = 'Categoria cadastrada: ' + name + '.';
 }
 
 function renderPage({ focus = false } = {}) {
@@ -143,7 +301,7 @@ function renderPage({ focus = false } = {}) {
   }
 
   if (showingSettings) {
-    renderCustomCategories();
+    renderCategories();
     if (focus) document.getElementById('settings-title').focus();
     return;
   }
@@ -165,7 +323,7 @@ function goToPage(page) {
 function setupMenu() {
   document.getElementById('open-profile').addEventListener('click', () => goToPage('perfil'));
   document.getElementById('open-settings').addEventListener('click', () => goToPage('configuracoes'));
-  categoryForm.addEventListener('submit', saveCustomCategory);
+  categoryForm.addEventListener('submit', saveNewCategory);
   window.addEventListener('hashchange', () => renderPage({ focus: true }));
 
   document.addEventListener('click', (event) => {
@@ -196,8 +354,8 @@ function renderCategoryOptions(categories) {
 
   for (const category of categories) {
     const option = document.createElement('option');
-    option.value = category;
-    option.textContent = category;
+    option.value = category.id;
+    option.textContent = category.name;
     categoryInput.append(option);
   }
 
@@ -234,8 +392,8 @@ function openMovementForm(type) {
   descriptionInput.placeholder = showingIncome ? 'Se deixar em branco, usamos a categoria' : 'Ex.: Conta de luz';
   submitButton.textContent = showingIncome ? 'Salvar entrada' : 'Salvar despesa';
   categoryExamples.textContent = showingIncome
-    ? 'Informe o nome ou escolha uma categoria, como Salário ou Reembolso.'
-    : 'Informe o nome ou escolha uma categoria, como Mercado ou Luz.';
+    ? 'Informe o nome ou escolha uma categoria de entrada.'
+    : 'Informe o nome ou escolha uma categoria de despesa.';
   renderCategoryOptions(categoriesFor(type));
   statusMessage.textContent = '';
   (showingIncome ? categoryInput : descriptionInput).focus();
@@ -331,7 +489,7 @@ function renderMonthlyTotal() {
 }
 
 function deleteExpense(expense) {
-  if (!confirm('Excluir o lançamento “' + expense.desc + '”?')) {
+  if (!confirm('Excluir o lançamento “' + displayDescription(expense) + '”?')) {
     return;
   }
 
@@ -359,9 +517,9 @@ function createExpenseRow(expense) {
   icon.setAttribute('aria-hidden', 'true');
   description.className = 'movement-description';
   date.className = 'movement-meta';
-  description.textContent = expense.desc;
+  description.textContent = displayDescription(expense);
   const dateLabel = expense.date.split('-').reverse().join('/');
-  const category = expense.category || (isIncome(expense) ? 'Entrada' : 'Despesa');
+  const category = categoryForMovement(expense) || (isIncome(expense) ? 'Entrada' : 'Despesa');
   date.textContent = dateLabel + ' · ' + category;
   details.append(description, date);
 
@@ -385,7 +543,7 @@ function createExpenseRow(expense) {
   path.setAttribute('d', 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v7m4-7v7');
   svg.append(path);
   deleteButton.append(svg);
-  deleteButton.setAttribute('aria-label', 'Excluir lançamento: ' + expense.desc);
+  deleteButton.setAttribute('aria-label', 'Excluir lançamento: ' + displayDescription(expense));
   deleteButton.addEventListener('click', () => deleteExpense(expense));
 
   row.append(icon, details, amount, deleteButton);
@@ -416,13 +574,19 @@ function render() {
   renderExpenseList();
 }
 
+function createId() {
+  return globalThis.crypto?.randomUUID?.() ??
+    (Date.now().toString(36) + Math.random().toString(36).slice(2));
+}
+
 function handleExpenseSubmit(event) {
   event.preventDefault();
   statusMessage.textContent = '';
 
-  const category = categoryInput.value;
+  const category = categoriesFor(movementType).find((item) => item.id === categoryInput.value);
   const showingIncome = movementType === 'income';
-  const description = descriptionInput.value.trim() || category;
+  const manualDescription = descriptionInput.value.trim();
+  const description = manualDescription || category?.name;
   const amountInCents = parseAmountInCents(amountInput.value);
 
   if (!description) {
@@ -437,17 +601,15 @@ function handleExpenseSubmit(event) {
     return;
   }
 
-  const id =
-    globalThis.crypto?.randomUUID?.() ??
-    (Date.now().toString(36) + Math.random().toString(36).slice(2));
-
   const newExpense = {
-    id,
+    id: createId(),
     desc: description,
     cents: amountInCents,
     date: dateInput.value,
     type: movementType,
-    category: category || null,
+    category: category?.name ?? null,
+    categoryId: category?.id ?? null,
+    usesCategoryName: !manualDescription,
   };
 
   if (!saveExpenses([newExpense, ...expenses])) {
