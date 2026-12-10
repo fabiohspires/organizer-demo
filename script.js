@@ -507,6 +507,37 @@ function renderMonthlyTotal() {
   balanceTotal.textContent = formatCurrency(totals.income - totals.expense);
 }
 
+function openExpenseDetails(expense, { restoreFocus, onChange = () => {} }) {
+  const income = isIncome(expense);
+  const type = income ? 'income' : 'expense';
+  const category = categoryForMovement(expense);
+  const name = displayDescription(expense);
+  recordDetails.open({
+    ...expense, type, name, category,
+    categoryId: expense.categoryId ?? (expense.category ? legacyCategoryId(expense.category) : null),
+    context: income ? 'Entrada' : 'Despesa',
+    extra: [],
+    save: ({ name: desc, cents, date, category, categoryId, usesCategoryName }) => {
+      const updated = { ...expense, desc, cents, date, category, categoryId, usesCategoryName };
+      if (!saveExpenses(expenses.map((item) => item.id === expense.id ? updated : item))) {
+        return 'Não foi possível salvar a alteração neste navegador.';
+      }
+      render();
+      statusMessage.textContent = 'Lançamento atualizado.';
+      onChange('Lançamento atualizado.');
+    },
+    remove: () => {
+      if (!saveExpenses(expenses.filter((item) => item.id !== expense.id))) {
+        return 'Não foi possível excluir o lançamento neste navegador.';
+      }
+      render();
+      statusMessage.textContent = 'Lançamento excluído.';
+      onChange('Lançamento excluído.');
+    },
+    restoreFocus,
+  });
+}
+
 function createExpenseRow(expense) {
   const row = document.createElement('li');
   const line = recordTrigger(expense.id, 'movement-line');
@@ -516,7 +547,6 @@ function createExpenseRow(expense) {
   const date = document.createElement('small');
   const amount = document.createElement('span');
   const income = isIncome(expense);
-  const type = income ? 'income' : 'expense';
   const category = categoryForMovement(expense);
   const name = displayDescription(expense);
 
@@ -532,26 +562,7 @@ function createExpenseRow(expense) {
   amount.className = income ? 'value value-income' : 'value';
   amount.textContent = (income ? '+ ' : '− ') + formatCurrency(expense.cents);
 
-  line.addEventListener('click', () => recordDetails.open({
-    ...expense, type, name, category,
-    categoryId: expense.categoryId ?? (expense.category ? legacyCategoryId(expense.category) : null),
-    context: income ? 'Entrada' : 'Despesa',
-    extra: [],
-    save: ({ name: desc, cents, date, category, categoryId, usesCategoryName }) => {
-      const updated = { ...expense, desc, cents, date, category, categoryId, usesCategoryName };
-      if (!saveExpenses(expenses.map((item) => item.id === expense.id ? updated : item))) {
-        return 'Não foi possível salvar a alteração neste navegador.';
-      }
-      render();
-      statusMessage.textContent = 'Lançamento atualizado.';
-    },
-    remove: () => {
-      if (!saveExpenses(expenses.filter((item) => item.id !== expense.id))) {
-        return 'Não foi possível excluir o lançamento neste navegador.';
-      }
-      render();
-      statusMessage.textContent = 'Lançamento excluído.';
-    },
+  line.addEventListener('click', () => openExpenseDetails(expense, {
     restoreFocus: () => focusRecord(expenseList, expense.id, movementFilter),
   }));
 
@@ -868,6 +879,51 @@ function createCreditSection() {
     renderInvoice(card);
   }
 
+  function openCardPurchase(card, purchase, { invoice = null, restoreFocus, onChange = () => {} }) {
+    const category = categoryForMovement({ ...purchase, type: 'expense' });
+    const name = purchase.usesCategoryName ? category || purchase.name : purchase.name;
+    const extra = invoice ? [
+      ['Fatura', monthLabelFor(invoiceMonth)],
+      ['Nesta fatura', formatCurrency(invoice.cents)],
+      ['Parcelamento', purchase.installments > 1 ? (invoice.index + 1) + ' de ' + purchase.installments : 'À vista'],
+    ] : [
+      ['Primeira fatura', monthLabelFor(purchase.firstMonth)],
+      ['Parcelamento', purchase.installments > 1 ? purchase.installments + ' parcelas' : 'À vista'],
+    ];
+
+    recordDetails.open({
+      ...purchase, name, category, card: true, type: 'expense', context: card.name, extra,
+      save: (fields) => {
+        const firstMonth = fields.date === purchase.date ? purchase.firstMonth :
+          validDate(fields.date) ? firstInvoiceMonth(fields.date, card.closeDay) : null;
+        const updated = { ...purchase, ...fields, firstMonth };
+        if (!validPurchase(updated)) return 'Confira a data, o valor e o número de parcelas.';
+        const updatedCard = { ...card, purchases: card.purchases.map((item) => item.id === purchase.id ? updated : item) };
+        if (!save(cards.map((item) => item.id === card.id ? updatedCard : item))) {
+          return 'Não foi possível salvar a alteração neste navegador.';
+        }
+        if (invoice) {
+          invoiceMonth = monthAt(firstMonth, Math.min(invoice.index, fields.installments - 1));
+          renderInvoice(updatedCard);
+          status.textContent = 'Compra atualizada nas faturas.';
+        }
+        onChange('Compra atualizada.');
+      },
+      remove: () => {
+        const updated = { ...card, purchases: card.purchases.filter((item) => item.id !== purchase.id) };
+        if (!save(cards.map((item) => item.id === card.id ? updated : item))) {
+          return 'Não foi possível excluir a compra neste navegador.';
+        }
+        if (invoice) {
+          renderInvoice(updated);
+          status.textContent = 'Compra excluída de todas as faturas.';
+        }
+        onChange('Compra excluída de todas as faturas.');
+      },
+      restoreFocus,
+    });
+  }
+
   function renderInvoice(card) {
     const lines = invoiceLines(card, invoiceMonth);
     const list = byId('purchases-list');
@@ -890,34 +946,8 @@ function createCreditSection() {
       const detail = node('span', 'credit-purchase-detail');
       detail.append(node('strong', '', description), node('small', '', meta.join(' · ')));
       const line = recordTrigger(purchase.id, 'credit-purchase-line');
-      line.addEventListener('click', () => recordDetails.open({
-        ...purchase, name: description, category, card: true, type: 'expense', context: card.name,
-        extra: [
-          ['Fatura', monthLabelFor(invoiceMonth)],
-          ['Nesta fatura', formatCurrency(cents)],
-          ['Parcelamento', purchase.installments > 1 ? (index + 1) + ' de ' + purchase.installments : 'À vista'],
-        ],
-        save: (fields) => {
-          const firstMonth = fields.date === purchase.date ? purchase.firstMonth :
-            validDate(fields.date) ? firstInvoiceMonth(fields.date, card.closeDay) : null;
-          const updated = { ...purchase, ...fields, firstMonth };
-          if (!validPurchase(updated)) return 'Confira a data, o valor e o número de parcelas.';
-          const next = { ...card, purchases: card.purchases.map((item) => item.id === purchase.id ? updated : item) };
-          if (!save(cards.map((item) => item.id === card.id ? next : item))) {
-            return 'Não foi possível salvar a alteração neste navegador.';
-          }
-          invoiceMonth = monthAt(firstMonth, Math.min(index, fields.installments - 1));
-          renderInvoice(next);
-          status.textContent = 'Compra atualizada nas faturas.';
-        },
-        remove: () => {
-          const updated = { ...card, purchases: card.purchases.filter((item) => item.id !== purchase.id) };
-          if (!save(cards.map((item) => item.id === card.id ? updated : item))) {
-            return 'Não foi possível excluir a compra neste navegador.';
-          }
-          renderInvoice(updated);
-          status.textContent = 'Compra excluída de todas as faturas.';
-        },
+      line.addEventListener('click', () => openCardPurchase(card, purchase, {
+        invoice: { cents, index },
         restoreFocus: () => focusRecord(list, purchase.id, addPurchase),
       }));
       line.append(detail, node('strong', 'credit-purchase-value', formatCurrency(cents)), recordChevron());
@@ -1044,11 +1074,18 @@ function createCreditSection() {
 
   function statisticsPurchases() {
     if (loadFailed) return null;
-    return cards.flatMap((card) => card.purchases.map((purchase) => ({
-      date: purchase.date,
-      cents: purchase.cents,
-      category: categoryForMovement({ ...purchase, type: 'expense' }),
-    })));
+    return cards.flatMap((card) => card.purchases.map((purchase) => {
+      const category = categoryForMovement({ ...purchase, type: 'expense' });
+      return {
+        id: card.id + '/' + purchase.id,
+        name: purchase.usesCategoryName ? category || purchase.name : purchase.name,
+        date: purchase.date,
+        cents: purchase.cents,
+        category,
+        cardName: card.name,
+        open: (actions) => openCardPurchase(card, purchase, actions),
+      };
+    }));
   }
 
   return { setup, renderPage, renderDashboard, statisticsPurchases };
@@ -1237,6 +1274,7 @@ function createStatisticsSection() {
   const monthHeading = byId('month');
   const previous = byId('prev');
   const next = byId('next');
+  const groups = new Map();
   let month = currentMonth();
 
   function currentMonth() {
@@ -1255,53 +1293,115 @@ function createStatisticsSection() {
     if (useCredit) return creditSection.statisticsPurchases();
     if (storageLoadFailed) return null;
     return expenses.filter((expense) => !isIncome(expense)).map((expense) => ({
-      date: expense.date, cents: expense.cents, category: categoryForMovement(expense),
+      id: expense.id,
+      name: displayDescription(expense),
+      date: expense.date,
+      cents: expense.cents,
+      category: categoryForMovement(expense),
+      open: (actions) => openExpenseDetails(expense, actions),
     }));
   }
 
-  function bucket(totals, name, cents) {
-    totals.set(name, (totals.get(name) ?? 0) + cents);
+  function addToGroup(totals, name, record) {
+    if (!totals.has(name)) totals.set(name, { cents: 0, records: [] });
+    const group = totals.get(name);
+    group.cents += record.cents;
+    group.records.push(record);
   }
 
   function calculate(records) {
     const days = new Map();
     const categories = new Map();
     let total = 0;
-    for (const { date, cents, category } of records) {
-      if (!date.startsWith(month + '-')) continue;
-      total += cents;
-      bucket(days, date, cents);
-      bucket(categories, category || 'Sem categoria', cents);
+    for (const record of records) {
+      if (!record.date.startsWith(month + '-')) continue;
+      total += record.cents;
+      addToGroup(days, record.date, record);
+      addToGroup(categories, record.category || 'Sem categoria', record);
     }
     const byDay = [...days].sort((a, b) => a[0].localeCompare(b[0]));
     const byCategory = [...categories].sort(
-      (a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'pt-BR')
+      (a, b) => b[1].cents - a[1].cents || a[0].localeCompare(b[0], 'pt-BR')
     );
-    const peak = byDay.reduce((largest, day) => !largest || day[1] > largest[1] ? day : largest, null);
+    const peak = byDay.reduce((largest, day) => !largest || day[1].cents > largest[1].cents ? day : largest, null);
     return { total, byDay, byCategory, peak };
   }
 
-  function renderBars(list, rows, labelFor) {
-    const max = rows.reduce((largest, [, value]) => Math.max(largest, value), 0);
-    list.replaceChildren();
-    for (const [key, cents] of rows) {
-      const row = document.createElement('li');
-      const label = document.createElement('span');
-      const value = document.createElement('strong');
-      const track = document.createElement('span');
-      const bar = document.createElement('span');
-      label.textContent = labelFor(key);
-      value.textContent = formatCurrency(cents);
-      track.className = 'insights-track';
-      track.setAttribute('aria-hidden', 'true');
-      bar.style.setProperty('--insights-width', (100 * cents / max) + '%');
-      track.append(bar);
-      row.append(label, value, track);
+  function element(tag, className, content) {
+    const node = document.createElement(tag);
+    node.className = className;
+    if (content !== undefined) node.textContent = content;
+    return node;
+  }
+
+  function populateEntries(list, records, groupId) {
+    const sorted = [...records].sort((a, b) => b.date.localeCompare(a.date));
+    for (const record of sorted) {
+      const row = element('li', 'insights-entry');
+      const button = recordTrigger(record.id, 'insights-entry-button');
+      const detail = element('span', 'insights-entry-detail');
+      const meta = [readableDate(record.date).slice(0, 5), record.category || 'Sem categoria', record.cardName]
+        .filter(Boolean).join(' · ');
+      detail.append(element('strong', '', record.name), element('small', '', meta));
+      button.append(detail, element('strong', 'insights-entry-value', formatCurrency(record.cents)), recordChevron());
+      button.addEventListener('click', () => record.open({
+        restoreFocus: () => {
+          if (statsPanel.hidden) return;
+          const current = groups.get(groupId);
+          if (current?.panel.open) {
+            focusRecord(current.list, record.id, current.summary);
+          } else {
+            (current?.summary ?? source).focus();
+          }
+        },
+        onChange: (message) => renderStats({ preserveGroups: true, message }),
+      }));
+      row.append(button);
       list.append(row);
     }
   }
 
-  function renderStats() {
+  function renderBars(list, rows, labelFor, kind, openGroups) {
+    const max = rows.reduce((largest, [, group]) => Math.max(largest, group.cents), 0);
+    list.replaceChildren();
+    for (const [key, { cents, records }] of rows) {
+      const groupId = kind + ':' + key;
+      const row = element('li', 'insights-group');
+      const panel = element('details', '');
+      const summary = element('summary', 'insights-group-summary');
+      const title = element('span', 'insights-group-label', labelFor(key));
+      const amount = element('strong', 'insights-group-value', formatCurrency(cents));
+      const arrow = element('span', 'insights-expand', '⌄');
+      const track = element('span', 'insights-track');
+      const bar = element('span', '');
+      const recordsList = element('ul', 'insights-group-list');
+      arrow.setAttribute('aria-hidden', 'true');
+      track.setAttribute('aria-hidden', 'true');
+      bar.style.setProperty('--insights-width', (100 * cents / max) + '%');
+      track.append(bar);
+      summary.append(title, amount, arrow, track);
+      panel.append(summary, recordsList);
+      groups.set(groupId, { panel, summary, list: recordsList });
+
+      let populated = false;
+      const populateOnOpen = () => {
+        if (!panel.open || populated) return;
+        populateEntries(recordsList, records, groupId);
+        populated = true;
+      };
+      panel.addEventListener('toggle', populateOnOpen);
+      panel.open = openGroups.has(groupId);
+      populateOnOpen();
+      row.append(panel);
+      list.append(row);
+    }
+  }
+
+  function renderStats({ preserveGroups = false, message = '' } = {}) {
+    const openGroups = new Set(preserveGroups
+      ? [...groups].filter(([, group]) => group.panel.open).map(([id]) => id)
+      : []);
+    groups.clear();
     const useCredit = source.value === 'credit';
     const records = readExpenses(useCredit);
     monthHeading.textContent = monthFormatter.format(new Date(month + '-15T12:00:00'));
@@ -1311,19 +1411,19 @@ function createStatisticsSection() {
       ? 'Valor total por data da compra, mesmo quando parcelada. Para ver parcelas por mês de fechamento, abra a fatura do cartão.'
       : 'Só despesas registradas na tela inicial. Entradas e compras do cartão não entram neste total.';
     byId('status').textContent = records === null
-      ? 'Não consegui carregar esses gastos neste navegador. O total não foi calculado.' : '';
+      ? 'Não consegui carregar esses gastos neste navegador. O total não foi calculado.' : message;
     byId('content').hidden = records === null;
     if (records === null) return;
 
     const { total, byDay, byCategory, peak } = calculate(records);
     byId('total').textContent = formatCurrency(total);
     byId('days').textContent = String(byDay.length);
-    byId('peak').textContent = peak ? formatCurrency(peak[1]) : '—';
+    byId('peak').textContent = peak ? formatCurrency(peak[1].cents) : '—';
     byId('peak-date').textContent = peak ? 'Em ' + readableDate(peak[0]).slice(0, 5) : '';
     byId('no-days').hidden = byDay.length > 0;
     byId('no-categories').hidden = byCategory.length > 0;
-    renderBars(byId('by-day'), byDay, (day) => readableDate(day).slice(0, 5));
-    renderBars(byId('by-category'), byCategory, (category) => category);
+    renderBars(byId('by-day'), byDay, (day) => readableDate(day).slice(0, 5), 'day', openGroups);
+    renderBars(byId('by-category'), byCategory, (category) => category, 'category', openGroups);
   }
 
   function show(focus) {
@@ -1339,7 +1439,7 @@ function createStatisticsSection() {
   previous.addEventListener('click', () => moveMonth(-1));
   next.addEventListener('click', () => moveMonth(1));
   byId('current').addEventListener('click', () => moveMonth(0));
-  source.addEventListener('change', renderStats);
+  source.addEventListener('change', () => renderStats());
   return { show };
 }
 

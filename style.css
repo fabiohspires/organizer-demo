@@ -357,11 +357,35 @@ ul { list-style: none; padding: 0; margin: 0; }
 .insights-total strong { font-size: clamp(1.4rem, 7vw, 2.25rem); }
 .insights-reports { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; margin-top: 1rem; }
 .insights-report { padding: 0.7rem; border: 1px solid var(--border); border-radius: 13px; min-width: 0; }
-.insights-bars li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 0.25rem 0.5rem; margin-top: 0.65rem; font-size: 0.85rem; }
-.insights-bars li > span:first-child { overflow-wrap: anywhere; }
-.insights-bars strong { color: var(--ink); max-width: 14ch; overflow-wrap: anywhere; text-align: right; font-variant-numeric: tabular-nums; }
 .insights-track { grid-column: 1 / -1; height: 0.35rem; border-radius: 99px; background: var(--accent-soft); overflow: hidden; }
 .insights-track span { display: block; width: var(--insights-width); height: 100%; border-radius: inherit; background: var(--accent); }
 .insights-empty { margin-top: 0.6rem; padding: 0.5rem; background: #f7f7ff; border-radius: 8px; }
 @media (max-width: 620px) { .insights-reports { grid-template-columns: 1fr; } }
 @media (max-width: 440px) { .insights-controls { grid-template-columns: 1fr; } }
+
+/* Detalhes por trás dos totais de Estatísticas */
+.insights-group { margin-top: 0.5rem; border: 1px solid var(--border); border-radius: 10px; }
+.insights-group-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 0.2rem 0.45rem;
+  min-height: 44px;
+  padding: 0.45rem;
+  border-radius: 9px;
+  cursor: pointer;
+  list-style: none;
+  font-size: 0.84rem;
+}
+.insights-group-summary:hover { background: #f7f7ff; }
+.insights-group-summary::-webkit-details-marker { display: none; }
+.insights-group-label, .insights-entry-detail { overflow-wrap: anywhere; }
+.insights-group-value, .insights-entry-value { max-width: 14ch; overflow-wrap: anywhere; text-align: right; font-variant-numeric: tabular-nums; }
+.insights-expand { color: var(--accent); font-size: 1rem; }
+.insights-group details[open] > summary .insights-expand { transform: rotate(180deg); }
+.insights-group details[open] > summary { background: #f7f7ff; }
+.insights-group-list { padding: 0 0.3rem; }
+.insights-entry + .insights-entry { border-top: 1px solid var(--border); }
+.insights-entry-button { grid-template-columns: minmax(0, 1fr) auto auto; font-size: 0.8rem; }
+.insights-entry-detail strong, .insights-entry-detail small { display: block; }
+.insights-entry-detail small { font-size: 0.73rem; color: var(--muted); }
