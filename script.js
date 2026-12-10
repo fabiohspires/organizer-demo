@@ -1834,25 +1834,44 @@ function createRecurringSection() {
     monthSelect.focus();
   }
 
+  function billRow(bill, month, paid, overdue = false) {
+    const row = node('li', undefined, 'recurring-row');
+    const caption = paid ? 'Paga em ' + readableDate(paid.date) :
+      (overdue ? 'Venceu em ' : 'Prevista para ') + readableDate(dueDate(month, bill.day));
+    const actions = node('div', undefined, 'recurring-actions');
+    if (!paid && !storageLoadFailed) actions.append(button('Confirmar pagamento', () => pay(bill, month), 'secondary-button'));
+    if (!overdue) actions.append(button('Parar recorrência', () => stop(bill), 'recurring-stop'));
+    row.append(node('strong', bill.name + ' · ' + formatCurrency(paid ? paid.cents : bill.cents)),
+      node('p', caption, 'hint'), actions);
+    return row;
+  }
+
   function draw() {
     list.replaceChildren();
     const month = monthSelect.value;
-    const visible = bills.filter((bill) => bill.startMonth <= month)
-      .sort((a, b) => a.day - b.day || a.name.localeCompare(b.name, 'pt-BR'));
+    const ordered = [...bills].sort((a, b) => a.day - b.day || a.name.localeCompare(b.name, 'pt-BR'));
     let pending = 0;
-    for (const bill of visible) {
+    for (const bill of ordered.filter((item) => item.startMonth <= month)) {
       const paid = matchPayment(expenses, bill, month);
       if (!paid) pending += bill.cents;
-      const row = node('li', undefined, 'recurring-row');
-      const caption = paid ? 'Paga em ' + readableDate(paid.date) : 'Prevista para ' + readableDate(dueDate(month, bill.day));
-      const actions = node('div', undefined, 'recurring-actions');
-      if (!paid && !storageLoadFailed) actions.append(button('Confirmar pagamento', () => pay(bill, month), 'secondary-button'));
-      actions.append(button('Parar recorrência', () => stop(bill), 'recurring-stop'));
-      row.append(node('strong', bill.name + ' · ' + formatCurrency(paid ? paid.cents : bill.cents)), node('p', caption, 'hint'), actions);
-      list.append(row);
+      list.append(billRow(bill, month, paid));
     }
     el('total').textContent = failed || storageLoadFailed ? '' : 'Total previsto a pagar: ' + formatCurrency(pending);
-    if (!visible.length && !failed) list.append(node('li', 'Nenhuma conta recorrente neste mês.', 'hint'));
+    if (!list.children.length && !failed) list.append(node('li', 'Nenhuma conta recorrente neste mês.', 'hint'));
+
+    const lateList = el('late-list');
+    lateList.replaceChildren();
+    const [year, number] = formatLocalDate().split('-').map(Number);
+    const previous = formatLocalDate(new Date(year, number - 2, 1)).slice(0, 7);
+    const current = formatLocalDate().slice(0, 7);
+    if (month === current && !failed && !storageLoadFailed) {
+      for (const bill of ordered) {
+        if (bill.startMonth <= previous && !matchPayment(expenses, bill, previous)) {
+          lateList.append(billRow(bill, previous, null, true));
+        }
+      }
+    }
+    el('late').hidden = lateList.children.length === 0;
   }
 
   function toggleForm(show) {

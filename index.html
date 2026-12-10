@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Organizer · Controle de gastos</title>
-    <link rel="stylesheet" href="./style.css?v=limites-mensais-1">
+    <link rel="stylesheet" href="./style.css?v=contas-vencidas-1">
   </head>
   <body>
     <main>
@@ -354,6 +354,11 @@
         <div class="recurring-month"><label for="recurring-month">Mês de vencimento</label><select id="recurring-month"></select></div>
         <p id="recurring-total" aria-live="polite"></p>
         <ul id="recurring-list" class="recurring-list"></ul>
+        <section id="recurring-late" aria-labelledby="recurring-late-title" class="recurring-overdue" hidden>
+          <h2 id="recurring-late-title">Vencidas do mês anterior</h2>
+          <p class="hint">Não incluídas no total previsto acima.</p>
+          <ul id="recurring-late-list" class="recurring-list"></ul>
+        </section>
       </section>
 
     </main>
@@ -406,6 +411,6 @@
       </div>
     </dialog>
 
-    <script src="./script.js?v=limites-mensais-1"></script>
+    <script src="./script.js?v=contas-vencidas-1"></script>
   </body>
 </html>
