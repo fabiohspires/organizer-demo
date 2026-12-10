@@ -287,6 +287,7 @@ function saveNewCategory(event) {
 }
 
 function renderPage({ focus = false } = {}) {
+  recordDetails.close();
   const currentPage = window.location.hash.slice(1);
   const showingProfile = currentPage === 'perfil';
   const showingSettings = currentPage === 'configuracoes';
@@ -498,65 +499,56 @@ function renderMonthlyTotal() {
   balanceTotal.textContent = formatCurrency(totals.income - totals.expense);
 }
 
-function deleteExpense(expense) {
-  if (!confirm('Excluir o lançamento “' + displayDescription(expense) + '”?')) {
-    return;
-  }
-
-  const remainingExpenses = expenses.filter((item) => item.id !== expense.id);
-
-  if (saveExpenses(remainingExpenses)) {
-    render();
-    statusMessage.textContent = 'Lançamento excluído.';
-    (movementPanel.hidden ? expenseButton : descriptionInput).focus();
-  }
-}
-
 function createExpenseRow(expense) {
   const row = document.createElement('li');
+  const line = recordTrigger(expense.id, 'movement-line');
   const icon = document.createElement('span');
-  const details = document.createElement('div');
+  const details = document.createElement('span');
   const description = document.createElement('span');
   const date = document.createElement('small');
   const amount = document.createElement('span');
-  const deleteButton = document.createElement('button');
+  const income = isIncome(expense);
+  const type = income ? 'income' : 'expense';
+  const category = categoryForMovement(expense);
+  const name = displayDescription(expense);
 
   row.className = 'movement-row';
-  icon.className = isIncome(expense) ? 'movement-icon is-income' : 'movement-icon';
-  icon.textContent = isIncome(expense) ? '↗' : '↘';
+  icon.className = income ? 'movement-icon is-income' : 'movement-icon';
+  icon.textContent = income ? '↗' : '↘';
   icon.setAttribute('aria-hidden', 'true');
   description.className = 'movement-description';
+  description.textContent = name;
   date.className = 'movement-meta';
-  description.textContent = displayDescription(expense);
-  const dateLabel = expense.date.split('-').reverse().join('/');
-  const category = categoryForMovement(expense) || (isIncome(expense) ? 'Entrada' : 'Despesa');
-  date.textContent = dateLabel + ' · ' + category;
+  date.textContent = readableDate(expense.date) + ' · ' + (category || (income ? 'Entrada' : 'Despesa'));
   details.append(description, date);
+  amount.className = income ? 'value value-income' : 'value';
+  amount.textContent = (income ? '+ ' : '− ') + formatCurrency(expense.cents);
 
-  amount.className = 'value';
-  if (isIncome(expense)) {
-    amount.className += ' value-income';
-  }
-  amount.textContent = (isIncome(expense) ? '+ ' : '− ') + formatCurrency(expense.cents);
+  line.addEventListener('click', () => recordDetails.open({
+    ...expense, type, name, category,
+    categoryId: expense.categoryId ?? (expense.category ? legacyCategoryId(expense.category) : null),
+    context: income ? 'Entrada' : 'Despesa',
+    extra: [],
+    save: ({ name: desc, cents, date, category, categoryId, usesCategoryName }) => {
+      const updated = { ...expense, desc, cents, date, category, categoryId, usesCategoryName };
+      if (!saveExpenses(expenses.map((item) => item.id === expense.id ? updated : item))) {
+        return 'Não foi possível salvar a alteração neste navegador.';
+      }
+      render();
+      statusMessage.textContent = 'Lançamento atualizado.';
+    },
+    remove: () => {
+      if (!saveExpenses(expenses.filter((item) => item.id !== expense.id))) {
+        return 'Não foi possível excluir o lançamento neste navegador.';
+      }
+      render();
+      statusMessage.textContent = 'Lançamento excluído.';
+    },
+    restoreFocus: () => focusRecord(expenseList, expense.id, movementFilter),
+  }));
 
-  deleteButton.type = 'button';
-  deleteButton.className = 'delete-movement';
-  deleteButton.title = 'Excluir';
-  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
-  svg.setAttribute('viewBox', '0 0 24 24');
-  svg.setAttribute('fill', 'none');
-  svg.setAttribute('stroke', 'currentColor');
-  svg.setAttribute('stroke-width', '1.7');
-  svg.setAttribute('stroke-linecap', 'round');
-  svg.setAttribute('aria-hidden', 'true');
-  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
-  path.setAttribute('d', 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v7m4-7v7');
-  svg.append(path);
-  deleteButton.append(svg);
-  deleteButton.setAttribute('aria-label', 'Excluir lançamento: ' + displayDescription(expense));
-  deleteButton.addEventListener('click', () => deleteExpense(expense));
-
-  row.append(icon, details, amount, deleteButton);
+  line.append(icon, details, amount, recordChevron());
+  row.append(line);
   return row;
 }
 
@@ -887,21 +879,41 @@ function createCreditSection() {
       const meta = [purchase.date.split('-').reverse().join('/'), category,
         purchase.installments > 1 ? 'Parcela ' + (index + 1) + '/' + purchase.installments : 'À vista'].filter(Boolean);
       const row = node('li', 'credit-purchase-row');
-      const detail = node('div', 'credit-purchase-detail');
+      const detail = node('span', 'credit-purchase-detail');
       detail.append(node('strong', '', description), node('small', '', meta.join(' · ')));
-      const remove = node('button', 'credit-remove', 'Excluir');
-      remove.type = 'button';
-      remove.setAttribute('aria-label', 'Excluir compra: ' + description);
-      remove.addEventListener('click', () => {
-        if (!confirm('Excluir a compra “' + description + '” de todas as faturas?')) return;
-        const updated = { ...card, purchases: card.purchases.filter((item) => item.id !== purchase.id) };
-        if (save(cards.map((item) => item.id === card.id ? updated : item))) {
+      const line = recordTrigger(purchase.id, 'credit-purchase-line');
+      line.addEventListener('click', () => recordDetails.open({
+        ...purchase, name: description, category, card: true, type: 'expense', context: card.name,
+        extra: [
+          ['Fatura', monthLabelFor(invoiceMonth)],
+          ['Nesta fatura', formatCurrency(cents)],
+          ['Parcelamento', purchase.installments > 1 ? (index + 1) + ' de ' + purchase.installments : 'À vista'],
+        ],
+        save: (fields) => {
+          const firstMonth = fields.date === purchase.date ? purchase.firstMonth :
+            validDate(fields.date) ? firstInvoiceMonth(fields.date, card.closeDay) : null;
+          const updated = { ...purchase, ...fields, firstMonth };
+          if (!validPurchase(updated)) return 'Confira a data, o valor e o número de parcelas.';
+          const next = { ...card, purchases: card.purchases.map((item) => item.id === purchase.id ? updated : item) };
+          if (!save(cards.map((item) => item.id === card.id ? next : item))) {
+            return 'Não foi possível salvar a alteração neste navegador.';
+          }
+          invoiceMonth = monthAt(firstMonth, Math.min(index, fields.installments - 1));
+          renderInvoice(next);
+          status.textContent = 'Compra atualizada nas faturas.';
+        },
+        remove: () => {
+          const updated = { ...card, purchases: card.purchases.filter((item) => item.id !== purchase.id) };
+          if (!save(cards.map((item) => item.id === card.id ? updated : item))) {
+            return 'Não foi possível excluir a compra neste navegador.';
+          }
           renderInvoice(updated);
           status.textContent = 'Compra excluída de todas as faturas.';
-          addPurchase.focus();
-        }
-      });
-      row.append(detail, node('strong', 'credit-purchase-value', formatCurrency(cents)), remove);
+        },
+        restoreFocus: () => focusRecord(list, purchase.id, addPurchase),
+      }));
+      line.append(detail, node('strong', 'credit-purchase-value', formatCurrency(cents)), recordChevron());
+      row.append(line);
       list.append(row);
     }
   }
@@ -1025,6 +1037,184 @@ function createCreditSection() {
   return { setup, renderPage, renderDashboard };
 }
 
+function createRecordDetails() {
+  const byId = (name) => document.getElementById('record-' + name);
+  const dialog = byId('dialog');
+  const view = byId('view');
+  const form = byId('form');
+  const confirmation = byId('confirm');
+  const nameInput = byId('name');
+  const categorySelect = byId('category');
+  const installmentsInput = byId('installments');
+  const notice = byId('status');
+  let record = null;
+
+  function show(screen) {
+    view.hidden = screen !== 'view';
+    form.hidden = screen !== 'edit';
+    confirmation.hidden = screen !== 'confirm';
+    notice.textContent = '';
+  }
+
+  function renderDetails() {
+    const list = byId('details');
+    const rows = [
+      ['Nome', record.name],
+      ['Categoria', record.category || 'Sem categoria'],
+      [record.card ? 'Data da compra' : 'Data do lançamento', readableDate(record.date)],
+      [record.card ? 'Valor total da compra' : 'Valor', formatCurrency(record.cents)],
+      ...record.extra,
+    ];
+    list.replaceChildren();
+    for (const [label, value] of rows) {
+      const group = document.createElement('div');
+      const term = document.createElement('dt');
+      const detail = document.createElement('dd');
+      term.textContent = label;
+      detail.textContent = value;
+      group.append(term, detail);
+      list.append(group);
+    }
+  }
+
+  function open(nextRecord) {
+    record = nextRecord;
+    byId('context').textContent = record.context;
+    byId('title').textContent = record.card ? 'Detalhes da compra' : 'Detalhes do lançamento';
+    renderDetails();
+    show('view');
+    dialog.showModal();
+    byId('close').focus();
+  }
+
+  function openEdit() {
+    const categories = categoriesFor(record.type);
+    categorySelect.replaceChildren();
+    const choice = (value, label) => {
+      const option = document.createElement('option');
+      option.value = value;
+      option.textContent = label;
+      categorySelect.append(option);
+    };
+    choice('', 'Sem categoria');
+    categories.forEach(({ id, name }) => choice(id, name));
+    const stillActive = categories.some((item) => item.id === record.categoryId);
+    if (record.category && !stillActive) choice('preserve-category', record.category + ' (inativa)');
+    categorySelect.value = stillActive ? record.categoryId : record.category ? 'preserve-category' : '';
+    nameInput.value = record.usesCategoryName ? '' : record.name;
+    byId('amount').value = String(Math.floor(record.cents / 100)) + ',' + String(record.cents % 100).padStart(2, '0');
+    byId('date').value = record.date;
+    byId('amount-label').textContent = record.card ? 'Valor total da compra (R$)' : 'Valor (R$)';
+    byId('date-label').textContent = record.card ? 'Data da compra' : 'Dia';
+    byId('installments-field').hidden = !record.card;
+    installmentsInput.disabled = !record.card;
+    installmentsInput.value = String(record.installments ?? 1);
+    show('edit');
+    nameInput.focus();
+  }
+
+  function save(event) {
+    event.preventDefault();
+    if (!record) return;
+    const typed = nameInput.value.trim();
+    const selected = categorySelect.value;
+    const active = categoriesFor(record.type).find((item) => item.id === selected);
+    const category = selected === 'preserve-category' ? record.category : active?.name ?? null;
+    const categoryId = selected === 'preserve-category' ? record.categoryId : active?.id ?? null;
+    const name = typed || category;
+    const cents = parseAmountInCents(byId('amount').value);
+    const date = byId('date').value;
+    const installments = Number(installmentsInput.value);
+    if (!name) {
+      notice.textContent = 'Informe um nome ou escolha uma categoria.';
+      nameInput.focus();
+      return;
+    }
+    if (!cents) {
+      notice.textContent = 'Digite um valor positivo, como 12,50.';
+      byId('amount').focus();
+      return;
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+      notice.textContent = 'Informe uma data válida.';
+      byId('date').focus();
+      return;
+    }
+    if (record.card && (!Number.isInteger(installments) || installments < 1 || installments > 60 || cents < installments)) {
+      notice.textContent = 'Use de 1 a 60 parcelas, de pelo menos R$ 0,01 cada.';
+      installmentsInput.focus();
+      return;
+    }
+    const error = record.save({ name, category, categoryId, cents, date, installments, usesCategoryName: !typed });
+    if (error) {
+      notice.textContent = error;
+    } else {
+      dialog.close();
+    }
+  }
+
+  byId('close').addEventListener('click', () => dialog.close());
+  byId('edit').addEventListener('click', openEdit);
+  byId('cancel-edit').addEventListener('click', () => {
+    show('view');
+    byId('edit').focus();
+  });
+  byId('delete').addEventListener('click', () => {
+    show('confirm');
+    byId('confirm-text').textContent = record.card
+      ? 'Excluir esta compra? Todas as parcelas serão removidas das faturas.'
+      : 'Excluir este lançamento? Ele será removido do histórico e dos totais.';
+    byId('cancel-delete').focus();
+  });
+  byId('cancel-delete').addEventListener('click', () => {
+    show('view');
+    byId('delete').focus();
+  });
+  byId('confirm-delete').addEventListener('click', () => {
+    const error = record.remove();
+    if (error) {
+      notice.textContent = error;
+    } else {
+      dialog.close();
+    }
+  });
+  form.addEventListener('submit', save);
+  dialog.addEventListener('close', () => {
+    const previous = record;
+    record = null;
+    previous?.restoreFocus();
+  });
+  return { open, close: () => { if (dialog.open) dialog.close(); } };
+}
+
+function readableDate(date) {
+  return date.split('-').reverse().join('/');
+}
+
+function recordTrigger(id, className) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'record-trigger ' + className;
+  button.setAttribute('data-record-id', id);
+  button.setAttribute('aria-haspopup', 'dialog');
+  return button;
+}
+
+function recordChevron() {
+  const chevron = document.createElement('span');
+  chevron.className = 'record-chevron';
+  chevron.textContent = '›';
+  chevron.setAttribute('aria-hidden', 'true');
+  return chevron;
+}
+
+function focusRecord(list, id, fallback) {
+  if (list.closest('[hidden]')) return;
+  const triggers = [...list.querySelectorAll('.record-trigger')];
+  (triggers.find((item) => item.getAttribute('data-record-id') === id) ?? fallback).focus();
+}
+
+const recordDetails = createRecordDetails();
 const creditSection = createCreditSection();
 creditSection.setup();
 

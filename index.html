@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Organizer · Controle de gastos</title>
-    <link rel="stylesheet" href="./style.css?v=cartoes-1">
+    <link rel="stylesheet" href="./style.css?v=detalhes-1">
   </head>
   <body>
     <main>
@@ -246,6 +246,54 @@
 
     </main>
 
-    <script src="./script.js?v=cartoes-1"></script>
+    <dialog class="record-dialog" id="record-dialog" aria-labelledby="record-title">
+      <header class="record-header">
+        <div><p class="eyebrow" id="record-context"></p><h2 id="record-title">Detalhes do lançamento</h2></div>
+        <button type="button" id="record-close" aria-label="Fechar detalhes">×</button>
+      </header>
+      <p id="record-status" class="notice" role="status"></p>
+      <div id="record-view">
+        <dl class="record-details" id="record-details"></dl>
+        <div class="record-actions">
+          <button type="button" class="secondary-button" id="record-edit">Editar</button>
+          <button type="button" class="record-danger" id="record-delete">Excluir</button>
+        </div>
+      </div>
+      <form id="record-form" hidden>
+        <label for="record-name">Nome</label>
+        <input id="record-name" maxlength="80" aria-describedby="record-name-hint">
+        <label for="record-category">Categoria</label>
+        <select id="record-category"></select>
+        <p class="hint" id="record-name-hint">Informe um nome ou escolha uma categoria.</p>
+        <div class="grid">
+          <div>
+            <label for="record-amount" id="record-amount-label">Valor (R$)</label>
+            <input id="record-amount" inputmode="decimal" maxlength="13" placeholder="0,00" required>
+          </div>
+          <div>
+            <label for="record-date" id="record-date-label">Dia</label>
+            <input id="record-date" type="date" min="0001-01-01" max="9999-12-31" required>
+          </div>
+        </div>
+        <div id="record-installments-field" hidden>
+          <label for="record-installments">Número de parcelas</label>
+          <input id="record-installments" type="number" min="1" max="60" step="1" value="1" required disabled>
+          <p class="hint">Use 1 para compra à vista. Alterar a compra atualiza suas parcelas nas faturas.</p>
+        </div>
+        <div class="record-actions">
+          <button type="submit" class="secondary-button">Salvar alterações</button>
+          <button type="button" id="record-cancel-edit">Cancelar edição</button>
+        </div>
+      </form>
+      <div id="record-confirm" hidden>
+        <p id="record-confirm-text"></p>
+        <div class="record-actions">
+          <button type="button" id="record-cancel-delete">Manter</button>
+          <button type="button" class="record-danger" id="record-confirm-delete">Confirmar exclusão</button>
+        </div>
+      </div>
+    </dialog>
+
+    <script src="./script.js?v=detalhes-1"></script>
   </body>
 </html>
