@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Organizer · Controle de gastos</title>
-    <link rel="stylesheet" href="./style.css?v=fatura-csv-1">
+    <link rel="stylesheet" href="./style.css?v=extrato-conta-1">
   </head>
   <body>
     <main>
@@ -83,6 +83,31 @@
 
             <button type="submit" id="submit-movement">Salvar despesa</button>
             <button type="button" class="cancel-button" id="cancel-movement">Cancelar</button>
+          </form>
+        </section>
+
+        <div class="statement-entry">
+          <button class="secondary-button" id="statement-open" type="button" aria-controls="statement-panel" aria-expanded="false">Importar extrato da conta</button>
+        </div>
+        <section class="panel" id="statement-panel" aria-labelledby="statement-title" hidden>
+          <h2 id="statement-title">Importar extrato da conta</h2>
+          <p class="hint">Escolha um CSV ou OFX do extrato da conta, não da fatura do cartão. Nada é enviado a um servidor.</p>
+          <form id="statement-form">
+            <label for="statement-file">Arquivo do extrato</label>
+            <input id="statement-file" type="file" accept=".csv,.ofx,text/csv,application/x-ofx">
+            <div class="statement-actions">
+              <button id="statement-example" type="button">Usar exemplo fictício</button>
+            </div>
+            <p class="notice" id="statement-status" role="status"></p>
+            <div id="statement-preview" hidden>
+              <p class="hint">Valores positivos são entradas; negativos, despesas. Confira transferências, pagamentos de fatura e possíveis duplicatas antes de selecionar.</p>
+              <ul id="statement-list" class="statement-list" aria-label="Movimentações encontradas"></ul>
+              <p id="statement-total" role="status"></p>
+            </div>
+            <div class="statement-actions">
+              <button class="secondary-button" id="statement-save" type="submit" disabled>Importar selecionadas</button>
+              <button id="statement-cancel" type="button">Cancelar</button>
+            </div>
           </form>
         </section>
 
@@ -238,7 +263,6 @@
 
           <div class="credit-actions">
             <button type="button" class="secondary-button" id="credit-open-purchase" aria-controls="credit-purchase-form" aria-expanded="false">+ Adicionar gasto</button>
-            <button id="credit-open-import" type="button" aria-expanded="false" aria-controls="credit-import-form">Importar fatura CSV</button>
             <button type="button" id="credit-edit-card">Editar cartão</button>
           </div>
           <form class="credit-purchase" id="credit-purchase-form" hidden>
@@ -258,26 +282,6 @@
             <div class="credit-actions">
               <button class="secondary-button" type="submit">Salvar compra</button>
               <button type="button" id="credit-purchase-cancel">Cancelar</button>
-            </div>
-          </form>
-
-          <form class="credit-purchase" id="credit-import-form" hidden>
-            <h2>Importar fatura CSV</h2>
-            <p class="hint">Escolha o mês de fechamento no Organizer e confira a prévia. O arquivo fica neste navegador.</p>
-            <div class="grid">
-              <div><label for="credit-import-month">Mês da fatura no Organizer</label><input id="credit-import-month" type="month" placeholder="AAAA-MM" required></div>
-              <div><label for="credit-import-file">Arquivo CSV da fatura</label><input id="credit-import-file" type="file" accept=".csv,text/csv"></div>
-            </div>
-            <button id="credit-import-example" type="button">Usar exemplo fictício</button>
-            <p id="credit-import-status" class="notice" role="status"></p>
-            <div id="credit-import-preview" hidden>
-              <p class="hint">Pagamentos e créditos não são importados. Cada parcela vale só para esta fatura; o total pode diferir do banco.</p>
-              <ul id="credit-import-rows" class="credit-import-rows" aria-label="Compras encontradas"></ul>
-              <p id="credit-import-total" role="status"></p>
-            </div>
-            <div class="credit-actions">
-              <button class="secondary-button" id="credit-import-save" type="submit" disabled>Importar selecionadas</button>
-              <button id="credit-import-cancel" type="button">Cancelar</button>
             </div>
           </form>
 
@@ -432,6 +436,6 @@
       </div>
     </dialog>
 
-    <script src="./script.js?v=fatura-csv-1"></script>
+    <script src="./script.js?v=extrato-conta-1"></script>
   </body>
 </html>

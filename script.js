@@ -290,6 +290,7 @@ function saveNewCategory(event) {
 function renderPage({ focus = false } = {}) {
   recordDetails.close();
   const currentPage = window.location.hash.slice(1);
+  if (currentPage && currentPage !== 'inicio') statementImport.close();
   const showingProfile = currentPage === 'perfil';
   const showingSettings = currentPage === 'configuracoes';
   const showingCredit = currentPage === 'cartoes' || currentPage.startsWith('cartao/');
@@ -665,252 +666,6 @@ function createCreditSection() {
   let cardId = null;
   let editing = false;
   let invoiceMonth = null;
-  const importer = createInvoiceImporter();
-
-  function createInvoiceImporter() {
-    const form = byId('import-form');
-    const open = byId('open-import');
-    const file = byId('import-file');
-    const month = byId('import-month');
-    const preview = byId('import-preview');
-    const list = byId('import-rows');
-    const notice = byId('import-status');
-    const submit = byId('import-save');
-    let report = null;
-    let selected = [];
-    let version = 0;
-
-    function fold(text) {
-      return text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim().replace(/\s+/g, ' ');
-    }
-
-    function tokenize(text, delimiter) {
-      const rows = [];
-      let row = [];
-      let value = '';
-      let quote = false;
-      let closed = false;
-      const cell = () => { row.push(value.trim()); value = ''; closed = false; };
-      const line = () => {
-        cell();
-        if (row.some(Boolean)) rows.push(row);
-        row = [];
-        if (rows.length > 1001) throw Error('Use um CSV com até 1.000 lançamentos.');
-      };
-      for (let i = 0; i < text.length; i++) {
-        const ch = text[i];
-        if (quote) {
-          if (ch !== '"') value += ch;
-          else if (text[i + 1] === '"') { value += ch; i++; }
-          else { quote = false; closed = true; }
-        } else if (ch === delimiter) {
-          cell();
-        } else if (ch === '\n' || ch === '\r') {
-          if (ch === '\r' && text[i + 1] === '\n') i++;
-          line();
-        } else if (closed) {
-          if (ch !== ' ' && ch !== '\t') throw Error('O arquivo tem aspas fora do padrão CSV.');
-        } else if (ch === '"') {
-          if (value.trim()) throw Error('O arquivo tem aspas fora do padrão CSV.');
-          value = '';
-          quote = true;
-        } else {
-          value += ch;
-        }
-      }
-      if (quote) throw Error('O arquivo tem aspas incompletas.');
-      line();
-      return rows;
-    }
-
-    function parseAmount(text) {
-      let value = text.replace(/R\$/gi, '').replace(/\s/g, '').replace('−', '-');
-      if (/^[+-]?\d{1,3}(\.\d{3})+,\d{1,2}$/.test(value)) value = value.replace(/\./g, '');
-      if (!/^[+-]?\d{1,8}(?:[.,]\d{1,2})?$/.test(value)) return null;
-      const absolute = value.replace(/^[+-]/, '');
-      const cents = parseAmountInCents(absolute) ?? 0;
-      return value.startsWith('-') ? -cents : cents;
-    }
-
-    function parse(text) {
-      const content = text.replace(/^\uFEFF/, '').trim();
-      const header = content.split(/\r\n|\n|\r/, 1)[0];
-      const aliases = { date: ['date','data'], name: ['title','titulo','descricao'],
-        cents: ['amount','valor'], category: ['category','categoria'] };
-      for (const separator of [',', ';', '\t']) {
-        const columns = header.split(separator).map((name) => fold(name.replace(/^\s*"|"\s*$/g, '')));
-        if (columns.includes('identificador') || columns.includes('identifier')) continue;
-        const idx = Object.fromEntries(Object.entries(aliases).map(([key, names]) =>
-          [key, columns.findIndex((name) => names.includes(name))]));
-        if ([idx.date, idx.name, idx.cents].includes(-1)) continue;
-        const [, ...lines] = tokenize(content, separator);
-        const result = { rows: [], credits: 0, invalid: 0 };
-        const occurrences = new Map();
-        for (const row of lines) {
-          const rawDate = row[idx.date] ?? '';
-          const date = rawDate.replace(/^(\d{2})\/(\d{2})\/(\d{4})$/, '$3-$2-$1');
-          const name = (row[idx.name] ?? '').replace(/\s+/g, ' ');
-          const cents = parseAmount(row[idx.cents] ?? '');
-          const category = row[idx.category] ?? '';
-          if (row.length !== columns.length || !validDate(date) || !name || name.length > 300 || cents === null) {
-            result.invalid++;
-            continue;
-          }
-          if (cents <= 0 || fold(category) === 'payment' ||
-              /^(?:pagamento (?:recebido|da fatura|de fatura)|payment received|fatura paga)(?:$|\s*[-:])/.test(fold(name))) {
-            result.credits++;
-            continue;
-          }
-          const signature = JSON.stringify([date, fold(name), cents]);
-          const count = (occurrences.get(signature) ?? 0) + 1;
-          occurrences.set(signature, count);
-          const part = name.match(/(?:\s|^)([1-9]\d?)\s*\/\s*([1-9]\d?)$/);
-          result.rows.push({ date, name, cents, category, signature, count,
-            part: part && Number(part[1]) <= Number(part[2]) && Number(part[2]) > 1 ? part[1] + '/' + part[2] : null });
-        }
-        return result;
-      }
-      throw Error('Use o CSV da fatura com data, descrição e valor. PDF, OFX e extrato da conta não são aceitos.');
-    }
-
-    function updateSelection() {
-      const chosen = selected.filter((entry) => entry.checkbox.checked);
-      byId('import-total').textContent = chosen.length + ' selecionadas · ' +
-        formatCurrency(chosen.reduce((sum, entry) => sum + entry.item.cents, 0));
-      submit.disabled = !chosen.length || !validMonth(month.value);
-    }
-
-    function draw() {
-      selected = [];
-      list.replaceChildren();
-      preview.hidden = !report;
-      submit.disabled = true;
-      const card = cardInView();
-      if (!report || !card) return;
-      if (!validMonth(month.value)) {
-        notice.textContent = 'Informe o mês da fatura no formato AAAA-MM.';
-        byId('import-total').textContent = '';
-        return;
-      }
-      const imported = new Set(card.purchases.map((purchase) => purchase.csvKey).filter(Boolean));
-      const manual = invoiceLines(card, month.value).filter(({ purchase }) => !purchase.csvKey);
-      let duplicates = 0;
-      let review = 0;
-      for (const item of report.rows) {
-        const key = JSON.stringify([month.value, item.signature, item.count]);
-        if (imported.has(key)) { duplicates++; continue; }
-        const suspect = manual.some(({ purchase, cents }) => cents === item.cents &&
-          (purchase.date === item.date || fold(purchase.name) === fold(item.name)));
-        if (suspect) review++;
-        const row = node('li', 'credit-import-row');
-        const label = node('label', '');
-        const checkbox = node('input', '');
-        checkbox.type = 'checkbox';
-        checkbox.checked = !suspect;
-        const detail = node('span', '');
-        detail.append(node('strong', '', item.name), node('small', '',
-          [readableDate(item.date), item.category, suspect ? 'Possível duplicata: confira antes de marcar.' : ''].filter(Boolean).join(' · ')));
-        label.append(checkbox, detail, node('strong', 'credit-purchase-value', formatCurrency(item.cents)));
-        row.append(label);
-        list.append(row);
-        selected.push({ item, key, checkbox });
-        checkbox.addEventListener('change', updateSelection);
-      }
-      notice.textContent = [
-        selected.length ? selected.length + ' lançamentos para revisar' : 'Nenhuma compra nova',
-        duplicates ? duplicates + ' já importadas' : '',
-        review ? review + ' possíveis duplicatas desmarcadas' : '',
-        report.credits ? report.credits + ' linhas de pagamentos, créditos ou valor zero ignoradas' : '',
-        report.invalid ? report.invalid + ' linhas inválidas ignoradas' : '',
-      ].filter(Boolean).join(' · ') + '.';
-      updateSelection();
-    }
-
-    function previewText(text) {
-      try {
-        report = parse(text);
-        draw();
-      } catch (error) {
-        report = null;
-        draw();
-        notice.textContent = error.message;
-      }
-    }
-
-    function reset() {
-      version++;
-      form.hidden = true;
-      open.setAttribute('aria-expanded', 'false');
-      file.value = '';
-      report = null;
-      notice.textContent = '';
-      draw();
-    }
-
-    open.addEventListener('click', () => {
-      if (form.hidden) {
-        hidePurchaseForm();
-        month.value = invoiceMonth;
-        form.hidden = false;
-        open.setAttribute('aria-expanded', 'true');
-      }
-      file.focus();
-    });
-    byId('import-cancel').addEventListener('click', () => { reset(); open.focus(); });
-    month.addEventListener('input', draw);
-    file.addEventListener('change', async () => {
-      const token = ++version;
-      const picked = file.files?.[0];
-      report = null;
-      notice.textContent = '';
-      draw();
-      if (!picked) return;
-      if (!/\.csv$/i.test(picked.name) || picked.size > 1024 * 1024) {
-        notice.textContent = 'Escolha um arquivo .csv de até 1 MB.';
-        return;
-      }
-      notice.textContent = 'Lendo arquivo…';
-      try {
-        const text = await picked.text();
-        if (token === version) previewText(text);
-      } catch {
-        if (token === version) notice.textContent = 'Não consegui abrir o arquivo neste navegador.';
-      }
-    });
-    byId('import-example').addEventListener('click', () => {
-      version++;
-      file.value = '';
-      const m = validMonth(month.value) ? month.value : invoiceMonth;
-      previewText('date,title,amount,category\n' + m + '-03,"Mercado, exemplo",75.40,Mercado\n' +
-        m + '-06,Fone fictício - Parcela 2/3,49.90,\n' + m + '-08,Pagamento recebido,-125.30,payment');
-    });
-    form.addEventListener('submit', (event) => {
-      event.preventDefault();
-      const card = cardInView();
-      if (!card || !validMonth(month.value)) return;
-      const existing = new Set(card.purchases.map((purchase) => purchase.csvKey).filter(Boolean));
-      const categories = new Map(categoriesFor('expense').map((item) => [fold(item.name), item]));
-      const additions = selected.filter(({ checkbox, key }) => checkbox.checked && !existing.has(key))
-        .map(({ item, key }) => {
-          const category = categories.get(fold(item.category));
-          return { id: createId(), name: item.name.slice(0, 80), date: item.date, cents: item.cents,
-            firstMonth: month.value, installments: 1, category: category?.name ?? null,
-            categoryId: category?.id ?? null, usesCategoryName: false, csvKey: key, csvPart: item.part };
-        });
-      if (!additions.length) return;
-      const updated = { ...card, purchases: [...card.purchases, ...additions] };
-      if (!save(cards.map((entry) => entry.id === card.id ? updated : entry))) {
-        notice.textContent = 'Não foi possível salvar a importação neste navegador.';
-        return;
-      }
-      invoiceMonth = month.value;
-      reset();
-      renderInvoice(updated);
-      status.textContent = 'Importação concluída: ' + additions.length + ' lançamentos em ' + monthLabelFor(invoiceMonth) + '.';
-      open.focus();
-    });
-    return { reset };
-  }
 
   function load() {
     try {
@@ -1175,7 +930,6 @@ function createCreditSection() {
   }
 
   function renderPage(page, focus) {
-    importer.reset();
     cardId = page.startsWith('cartao/') ? page.slice('cartao/'.length) : null;
     const card = cardInView();
     editing = false;
@@ -1193,7 +947,6 @@ function createCreditSection() {
   }
 
   function showCardForm(card) {
-    importer.reset();
     editing = Boolean(card);
     hidePurchaseForm();
     byId('details').hidden = true;
@@ -1325,7 +1078,6 @@ function createCreditSection() {
   }
 
   function openPurchaseForm() {
-    importer.reset();
     if (!purchaseForm.hidden) {
       byId('purchase-name').focus();
       return;
@@ -1504,6 +1256,7 @@ function createRecordDetails() {
     const stillActive = categories.some((item) => item.id === record.categoryId);
     if (record.category && !stillActive) choice('preserve-category', record.category + ' (inativa)');
     categorySelect.value = stillActive ? record.categoryId : record.category ? 'preserve-category' : '';
+    nameInput.maxLength = record.bankId ? 240 : 80;
     nameInput.value = record.usesCategoryName ? '' : record.name;
     byId('amount').value = String(Math.floor(record.cents / 100)) + ',' + String(record.cents % 100).padStart(2, '0');
     byId('date').value = record.date;
@@ -2177,6 +1930,269 @@ function createRecurringSection() {
 
 
 const recurringSection = createRecurringSection();
+function createStatementImport() {
+  const byId = (id) => document.getElementById('statement-' + id);
+  const panel = byId('panel');
+  const open = byId('open');
+  const file = byId('file');
+  const notice = byId('status');
+  const list = byId('list');
+  const save = byId('save');
+  let version = 0;
+  let parsed = null;
+  let choices = [];
+
+  function fold(text) {
+    return text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim().replace(/\s+/g, ' ');
+  }
+
+  function tokenize(text, delimiter) {
+    const rows = [];
+    let row = [];
+    let value = '';
+    let quote = false;
+    let closed = false;
+    const cell = () => { row.push(value.trim()); value = ''; closed = false; };
+    const line = () => {
+      cell();
+      if (row.some(Boolean)) rows.push(row);
+      row = [];
+      if (rows.length > 1001) throw Error('Use um CSV com até 1.000 lançamentos.');
+    };
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (quote) {
+        if (ch !== '"') value += ch;
+        else if (text[i + 1] === '"') { value += ch; i++; }
+        else { quote = false; closed = true; }
+      } else if (ch === delimiter) {
+        cell();
+      } else if (ch === '\n' || ch === '\r') {
+        if (ch === '\r' && text[i + 1] === '\n') i++;
+        line();
+      } else if (closed) {
+        if (ch !== ' ' && ch !== '\t') throw Error('O arquivo tem aspas fora do padrão CSV.');
+      } else if (ch === '"') {
+        if (value.trim()) throw Error('O arquivo tem aspas fora do padrão CSV.');
+        value = '';
+        quote = true;
+      } else {
+        value += ch;
+      }
+    }
+    if (quote) throw Error('O arquivo tem aspas incompletas.');
+    line();
+    return rows;
+  }
+
+  function parseAmount(text) {
+    let value = text.replace(/R\$/gi, '').replace(/\s/g, '').replace('−', '-');
+    if (/^[+-]?\d{1,3}(\.\d{3})+,\d{1,2}$/.test(value)) value = value.replace(/\./g, '');
+    if (!/^[+-]?\d{1,8}(?:[.,]\d{1,2})?$/.test(value)) return null;
+    const absolute = value.replace(/^[+-]/, '');
+    const cents = parseAmountInCents(absolute) ?? 0;
+    return value.startsWith('-') ? -cents : cents;
+  }
+
+  function normalizedDate(value) {
+    const date = value.replace(/^(\d{2})[\/-](\d{2})[\/-](\d{4})$/, '$3-$2-$1');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date.startsWith('0000-')) return null;
+    const check = new Date(date + 'T12:00:00Z');
+    return !Number.isNaN(check.getTime()) && check.toISOString().slice(0, 10) === date ? date : null;
+  }
+
+  function transaction(date, amount, id, description) {
+    return { date: normalizedDate(date), amount: parseAmount(amount),
+      bankId: id.trim(), name: description.trim().replace(/\s+/g, ' ') };
+  }
+
+  function parseStatementCsv(text) {
+    const content = text.replace(/^\uFEFF/, '').trim();
+    const header = content.split(/\r\n|\n|\r/, 1)[0];
+    const aliases = { date: ['data','date'], amount: ['valor','amount'],
+      id: ['identificador','id','fitid','identifier'], name: ['descricao','description','historico'] };
+    for (const delimiter of [',', ';', '\t']) {
+      const columnNames = header.split(delimiter).map((name) => fold(name.replace(/^\s*"|"\s*$/g, '')));
+      const indexes = Object.fromEntries(Object.entries(aliases).map(([field, names]) =>
+        [field, columnNames.findIndex((name) => names.includes(name))]));
+      if (Object.values(indexes).includes(-1)) continue;
+      return tokenize(content, delimiter).slice(1).map((row) => {
+        if (row.length !== columnNames.length) return null;
+        return transaction(row[indexes.date], row[indexes.amount], row[indexes.id], row[indexes.name]);
+      });
+    }
+    throw Error('Escolha o CSV do extrato da conta: Data, Valor, Identificador e Descrição.');
+  }
+
+  function parseStatementOfx(text) {
+    if (!/<OFX(?:\s|>)/i.test(text) || /<CCSTMTRS(?:\s|>)/i.test(text)) {
+      throw Error('Esse OFX não é um extrato de conta bancária.');
+    }
+    const sections = [...text.matchAll(/<BANKTRANLIST>([\s\S]*?)<\/BANKTRANLIST>/gi)];
+    if (sections.length !== 1) throw Error('O OFX deve trazer o extrato de uma conta por arquivo.');
+    const value = (part, tag) => part.match(new RegExp('<' + tag + '>\\s*([^<\\r\\n]+)', 'i'))?.[1].trim() ?? '';
+    const currency = value(text, 'CURDEF');
+    if (currency && currency.toUpperCase() !== 'BRL') throw Error('O extrato deve estar em reais.');
+    const entity = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
+    const decode = (name) => name.replace(/&(amp|lt|gt|quot|apos);/g, (_, code) => entity[code]);
+    const blocks = [...sections[0][1].matchAll(/<STMTTRN>([\s\S]*?)(?=<\/STMTTRN>|<STMTTRN>|$)/gi)];
+    if (blocks.length > 1000) throw Error('Use um extrato com até 1.000 lançamentos.');
+    return blocks.map(([, part]) => {
+      const date = value(part, 'DTPOSTED').slice(0, 8).replace(/^(\d{4})(\d{2})(\d{2})$/, '$1-$2-$3');
+      const description = value(part, 'MEMO') || value(part, 'NAME');
+      return transaction(date, value(part, 'TRNAMT'), value(part, 'FITID'), decode(description));
+    });
+  }
+
+  function riskOfDuplicate(tx) {
+    const bankText = fold(tx.name);
+    if (/^(?:pagamento (?:de|da) fatura|pagamento de cartao|aplicacao (?:rdb|em rdb)|resgate (?:rdb|de rdb))\b/.test(bankText)) {
+      return 'Confira se é pagamento de fatura ou movimentação entre seus saldos.';
+    }
+    const match = expenses.some((item) => item.date === tx.date && item.type === tx.type && item.cents === tx.cents);
+    return match ? 'Pode já estar no histórico. Confira antes de marcar.' : '';
+  }
+
+  function updateTotal() {
+    const picked = choices.filter(({ box }) => box.checked);
+    const totals = { income: 0, expense: 0 };
+    for (const { tx } of picked) totals[tx.type] += tx.cents;
+    byId('total').textContent = picked.length + ' selecionadas · Entradas ' + formatCurrency(totals.income) +
+      ' · Despesas ' + formatCurrency(totals.expense);
+    save.disabled = storageLoadFailed || picked.length === 0;
+  }
+
+  function draw() {
+    list.replaceChildren();
+    choices = [];
+    byId('preview').hidden = !parsed;
+    save.disabled = true;
+    if (!parsed) return;
+    const seen = new Set(expenses.map((item) => item.bankId).filter(Boolean));
+    const skipped = { invalid: 0, duplicate: 0, review: 0 };
+    for (const row of parsed) {
+      if (!row || !row.date || !row.amount || !row.bankId || row.bankId.length > 200 || !row.name) {
+        skipped.invalid++;
+        continue;
+      }
+      if (seen.has(row.bankId)) { skipped.duplicate++; continue; }
+      seen.add(row.bankId);
+      const tx = { ...row, type: row.amount > 0 ? 'income' : 'expense', cents: Math.abs(row.amount) };
+      const flag = riskOfDuplicate(tx);
+      if (flag) skipped.review++;
+      const li = document.createElement('li');
+      const label = document.createElement('label');
+      const box = document.createElement('input');
+      const info = document.createElement('span');
+      const title = document.createElement('strong');
+      const meta = document.createElement('small');
+      const amount = document.createElement('strong');
+      box.type = 'checkbox';
+      box.checked = !flag;
+      title.textContent = tx.name;
+      meta.textContent = readableDate(tx.date) + ' · ' + (tx.type === 'income' ? 'Entrada' : 'Despesa') + (flag ? ' · ' + flag : '');
+      amount.className = tx.type === 'income' ? 'value value-income' : 'value';
+      amount.textContent = (tx.type === 'income' ? '+ ' : '− ') + formatCurrency(tx.cents);
+      info.append(title, meta);
+      label.append(box, info, amount);
+      li.append(label);
+      list.append(li);
+      choices.push({ tx, box });
+      box.addEventListener('change', updateTotal);
+    }
+    notice.textContent = [
+      choices.length ? choices.length + ' movimentações novas' : 'Nenhuma movimentação nova',
+      skipped.duplicate ? skipped.duplicate + ' repetidas ou já importadas' : '',
+      skipped.invalid ? skipped.invalid + ' inválidas ou zeradas ignoradas' : '',
+      skipped.review ? skipped.review + ' desmarcadas para revisão' : '',
+    ].filter(Boolean).join(' · ') + '.';
+    updateTotal();
+  }
+
+  function readText(text, ofx = false) {
+    try { parsed = ofx ? parseStatementOfx(text) : parseStatementCsv(text); draw(); }
+    catch (error) { parsed = null; draw(); notice.textContent = error.message; }
+  }
+
+  function close() {
+    version++;
+    panel.hidden = true;
+    open.setAttribute('aria-expanded', 'false');
+    file.value = '';
+    parsed = null;
+    notice.textContent = '';
+    draw();
+  }
+
+  open.addEventListener('click', () => {
+    if (!panel.hidden) { close(); open.focus(); return; }
+    panel.hidden = false;
+    open.setAttribute('aria-expanded', 'true');
+    file.focus();
+  });
+  byId('cancel').addEventListener('click', () => { close(); open.focus(); });
+  file.addEventListener('change', async () => {
+    const token = ++version;
+    const selected = file.files?.[0];
+    parsed = null;
+    notice.textContent = '';
+    draw();
+    if (!selected) return;
+    if (!/\.(csv|ofx)$/i.test(selected.name) || selected.size > 1024 * 1024) {
+      notice.textContent = 'Escolha um arquivo CSV ou OFX de até 1 MB.';
+      return;
+    }
+    notice.textContent = 'Lendo extrato…';
+    try {
+      let text = await selected.text();
+      if (text.includes('\uFFFD') && typeof selected.arrayBuffer === 'function') {
+        text = new TextDecoder('windows-1252').decode(await selected.arrayBuffer());
+      }
+      if (token === version) readText(text, /\.ofx$/i.test(selected.name));
+    } catch {
+      if (token === version) notice.textContent = 'Não foi possível abrir o arquivo neste navegador.';
+    }
+  });
+  byId('example').addEventListener('click', () => {
+    version++;
+    file.value = '';
+    const month = formatLocalDate().slice(0, 7);
+    readText('Data,Valor,Identificador,Descrição\n' + month + '-02,-35.40,exemplo-despesa,"Mercado, fictício"\n' +
+      month + '-03,150.00,exemplo-entrada,Pix fictício recebido\n' + month + '-05,-70.00,exemplo-fatura,Pagamento de fatura');
+  });
+  byId('form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    if (storageLoadFailed) { notice.textContent = 'O histórico não pôde ser carregado. Nada foi importado.'; return; }
+    const latest = loadExpenses();
+    if (storageLoadFailed) { notice.textContent = 'O histórico não pôde ser carregado. Nada foi importado.'; return; }
+    const existing = new Set(latest.map((item) => item.bankId).filter(Boolean));
+    const added = choices.filter(({ box, tx }) => box.checked && !existing.has(tx.bankId)).map(({ tx }) => ({
+      id: createId(), bankId: tx.bankId, type: tx.type, date: tx.date, cents: tx.cents,
+      desc: tx.name.slice(0, 240), category: null, categoryId: null, usesCategoryName: false,
+    }));
+    if (!added.length) {
+      expenses = latest;
+      render();
+      draw();
+      return;
+    }
+    if (!saveExpenses([...added, ...latest])) {
+      notice.textContent = 'Não foi possível salvar as movimentações.';
+      return;
+    }
+    render();
+    movementFilter.value = 'all';
+    renderExpenseList();
+    close();
+    statusMessage.textContent = 'Extrato importado: ' + added.length + ' movimentações no histórico.';
+    open.focus();
+  });
+
+  return { close };
+
+}
+
+const statementImport = createStatementImport();
 const recordDetails = createRecordDetails();
 const creditSection = createCreditSection();
 const statisticsSection = createStatisticsSection();
