@@ -4,31 +4,101 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Organizer · Controle de gastos</title>
-    <link rel="stylesheet" href="./style.css">
+    <link rel="stylesheet" href="./style.css?v=visual-1">
   </head>
   <body>
     <main>
-      <header>
-        <h1>Organizer</h1>
-        <p>Controle de gastos</p>
-        <p class="demo-notice" role="note">Versão de teste. Use apenas dados fictícios.</p>
+      <header class="topbar">
+        <a class="brand" href="./" aria-label="Organizer, início">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+              <rect x="4" y="6" width="16" height="13" rx="3"/>
+              <path d="M4 10h16m-5 4h2"/>
+            </svg>
+          </span>
+          <span><span class="brand-title">Organizer</span><span class="brand-subtitle">Controle de gastos</span></span>
+        </a>
+        <details class="account-menu" id="account-menu">
+          <summary aria-label="Abrir menu do Organizer">
+            <span class="menu-avatar" aria-hidden="true">O</span>
+            <span>Menu</span>
+            <span class="menu-chevron" aria-hidden="true">⌄</span>
+          </summary>
+          <nav class="menu-popover" aria-label="Menu do Organizer">
+            <button type="button" id="open-profile" aria-controls="profile-panel">Meu perfil</button>
+            <button type="button" id="open-settings" aria-controls="settings-panel">Configurações</button>
+          </nav>
+        </details>
       </header>
+      <p class="demo-notice" role="note">Versão de teste. Use apenas dados fictícios.</p>
 
       <section class="summary" aria-labelledby="total-title">
-        <h2 id="total-title">Resumo do mês</h2>
-        <span id="month"></span>
+        <div class="summary-heading">
+          <h2 id="total-title">Resumo do mês</h2>
+          <span id="month"></span>
+        </div>
         <div class="summary-totals" aria-live="polite">
+          <div class="balance-card"><span>Saldo do mês</span><strong id="balance-total">R$ 0,00</strong></div>
           <div><span>Entradas</span><strong id="income-total">R$ 0,00</strong></div>
           <div><span>Despesas</span><strong id="total">R$ 0,00</strong></div>
-          <div><span>Saldo do mês</span><strong id="balance-total">R$ 0,00</strong></div>
+        </div>
+      </section>
+
+      <section class="panel utility-panel" id="profile-panel" aria-labelledby="profile-title" hidden>
+        <div class="panel-heading">
+          <div><p class="eyebrow">Conta</p><h2 id="profile-title" tabindex="-1">Meu perfil</h2></div>
+          <button class="close-panel" type="button" id="close-profile" aria-label="Fechar perfil">×</button>
+        </div>
+        <div class="profile-card">
+          <span class="menu-avatar profile-avatar" aria-hidden="true">O</span>
+          <div><strong>Perfil local</strong><p class="hint">Você ainda não está usando uma conta. O login fica para uma versão futura.</p></div>
+        </div>
+      </section>
+
+      <section class="panel utility-panel" id="settings-panel" aria-labelledby="settings-title" hidden>
+        <div class="panel-heading">
+          <div><p class="eyebrow">Preferências</p><h2 id="settings-title" tabindex="-1">Configurações</h2></div>
+          <button class="close-panel" type="button" id="close-settings" aria-label="Fechar configurações">×</button>
+        </div>
+        <div class="settings-section">
+          <h3>Novo lançamento</h3>
+          <div class="actions settings-actions">
+            <button type="button" class="action-income" id="settings-add-income">+ Cadastrar entrada</button>
+            <button type="button" class="action-expense" id="settings-add-expense">− Cadastrar despesa</button>
+          </div>
+        </div>
+        <div class="settings-section">
+          <h3>Categorias personalizadas</h3>
+          <p class="hint">Crie uma categoria para aparecer na lista de entradas ou despesas.</p>
+          <form id="category-form">
+            <div class="grid">
+              <div>
+                <label for="new-category-type">Tipo</label>
+                <select id="new-category-type">
+                  <option value="expense">Despesa</option>
+                  <option value="income">Entrada</option>
+                </select>
+              </div>
+              <div>
+                <label for="new-category-name">Nome da categoria</label>
+                <input id="new-category-name" maxlength="40" required placeholder="Ex.: Academia">
+              </div>
+            </div>
+            <button class="secondary-button" type="submit">Salvar categoria</button>
+          </form>
+          <p id="category-status" class="notice" role="status"></p>
+          <div class="category-groups">
+            <div><h4>Despesas</h4><ul class="pills" id="custom-expenses"></ul></div>
+            <div><h4>Entradas</h4><ul class="pills" id="custom-incomes"></ul></div>
+          </div>
         </div>
       </section>
 
       <div class="actions" aria-label="Tipo de lançamento">
-        <button type="button" id="add-income" aria-controls="movement-panel" aria-expanded="false">
+        <button type="button" class="action-income" id="add-income" aria-controls="movement-panel" aria-expanded="false">
           + Adicionar entrada
         </button>
-        <button type="button" id="add-expense" aria-controls="movement-panel" aria-expanded="false">
+        <button type="button" class="action-expense" id="add-expense" aria-controls="movement-panel" aria-expanded="false">
           − Adicionar despesa
         </button>
       </div>
@@ -67,21 +137,25 @@
 
       <p id="status" role="status"></p>
 
-      <section aria-labelledby="list-title">
-        <h2 id="list-title">Seus lançamentos</h2>
+      <section class="panel" aria-labelledby="list-title">
+        <div class="panel-heading list-heading">
+          <div><p class="eyebrow">Histórico</p><h2 id="list-title">Seus lançamentos</h2></div>
+          <div class="filter-group">
         <label for="movement-filter">Filtrar lançamentos</label>
         <select id="movement-filter" class="movement-filter">
           <option value="all">Todos</option>
           <option value="income">Entradas</option>
           <option value="expense">Despesas</option>
         </select>
+          </div>
+        </div>
         <p id="empty">Nenhum lançamento registrado.</p>
         <ul id="items"></ul>
       </section>
 
-      <p class="hint">Os dados ficam neste navegador. Não há sincronização nem backup.</p>
+      <p class="hint footer-hint">Os dados ficam neste navegador. Não há sincronização nem backup.</p>
     </main>
 
-    <script src="./script.js?v=nome-ou-categoria-2"></script>
+    <script src="./script.js?v=visual-1"></script>
   </body>
 </html>

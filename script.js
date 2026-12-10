@@ -42,6 +42,132 @@ const submitButton = document.getElementById('submit-movement');
 const incomeTotal = document.getElementById('income-total');
 const balanceTotal = document.getElementById('balance-total');
 
+
+const accountMenu = document.getElementById('account-menu');
+const profilePanel = document.getElementById('profile-panel');
+const settingsPanel = document.getElementById('settings-panel');
+const categoryForm = document.getElementById('category-form');
+const newCategoryType = document.getElementById('new-category-type');
+const newCategoryName = document.getElementById('new-category-name');
+const categoryStatus = document.getElementById('category-status');
+const customExpenseList = document.getElementById('custom-expenses');
+const customIncomeList = document.getElementById('custom-incomes');
+
+const CATEGORY_STORAGE_KEY = STORAGE_KEY + '-categorias';
+let categoryLoadFailed = false;
+let customCategories = loadCustomCategories();
+
+function loadCustomCategories() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(CATEGORY_STORAGE_KEY) ?? '{}');
+    const safeList = (value) => Array.isArray(value)
+      ? value.filter((name) => typeof name === 'string' && name.trim() && name.length <= 40)
+      : [];
+    return { income: safeList(raw?.income), expense: safeList(raw?.expense) };
+  } catch {
+    categoryLoadFailed = true;
+    return { income: [], expense: [] };
+  }
+}
+
+function categoriesFor(type) {
+  const defaults = type === 'income' ? INCOME_CATEGORIES : EXPENSE_CATEGORIES;
+  return [...defaults, ...customCategories[type]];
+}
+
+function renderCustomCategories() {
+  for (const [type, list] of [['expense', customExpenseList], ['income', customIncomeList]]) {
+    list.replaceChildren();
+    if (!customCategories[type].length) {
+      const empty = document.createElement('li');
+      empty.className = 'empty-pill';
+      empty.textContent = 'Nenhuma categoria criada.';
+      list.append(empty);
+      continue;
+    }
+    for (const name of customCategories[type]) {
+      const item = document.createElement('li');
+      item.textContent = name;
+      list.append(item);
+    }
+  }
+}
+
+function saveCustomCategory(event) {
+  event.preventDefault();
+  const type = newCategoryType.value === 'income' ? 'income' : 'expense';
+  const name = newCategoryName.value.trim().replace(/\s+/g, ' ');
+  if (!name) {
+    categoryStatus.textContent = 'Digite o nome da categoria.';
+    newCategoryName.focus();
+    return;
+  }
+  const collator = new Intl.Collator('pt-BR', { sensitivity: 'base' });
+  if (categoriesFor(type).some((category) => collator.compare(category, name) === 0)) {
+    categoryStatus.textContent = 'Essa categoria já existe para esse tipo de lançamento.';
+    return;
+  }
+  const next = { ...customCategories, [type]: [...customCategories[type], name] };
+  try {
+    if (categoryLoadFailed) throw new Error('Categorias não carregadas');
+    localStorage.setItem(CATEGORY_STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    categoryStatus.textContent = 'Não foi possível salvar a categoria neste navegador.';
+    return;
+  }
+  customCategories = next;
+  newCategoryName.value = '';
+  renderCustomCategories();
+  if (!movementPanel.hidden && movementType === type) {
+    const selected = categoryInput.value;
+    renderCategoryOptions(categoriesFor(type));
+    categoryInput.value = selected;
+  }
+  categoryStatus.textContent = 'Categoria cadastrada: ' + name + '.';
+}
+
+function showUtilityPanel(panel, titleId) {
+  accountMenu.open = false;
+  profilePanel.hidden = panel !== profilePanel;
+  settingsPanel.hidden = panel !== settingsPanel;
+  document.getElementById(titleId).focus();
+}
+
+function closeUtilityPanel(panel) {
+  panel.hidden = true;
+  accountMenu.querySelector('summary').focus();
+}
+
+function setupMenu() {
+  document.getElementById('open-profile').addEventListener('click', () => {
+    showUtilityPanel(profilePanel, 'profile-title');
+  });
+  document.getElementById('open-settings').addEventListener('click', () => {
+    showUtilityPanel(settingsPanel, 'settings-title');
+    renderCustomCategories();
+  });
+  document.getElementById('close-profile').addEventListener('click', () => closeUtilityPanel(profilePanel));
+  document.getElementById('close-settings').addEventListener('click', () => closeUtilityPanel(settingsPanel));
+
+  for (const type of ['income', 'expense']) {
+    document.getElementById('settings-add-' + type).addEventListener('click', () => {
+      settingsPanel.hidden = true;
+      openMovementForm(type);
+    });
+  }
+  categoryForm.addEventListener('submit', saveCustomCategory);
+
+  document.addEventListener('click', (event) => {
+    if (accountMenu.open && !accountMenu.contains(event.target)) accountMenu.open = false;
+  });
+  accountMenu.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && accountMenu.open) {
+      accountMenu.open = false;
+      accountMenu.querySelector('summary').focus();
+    }
+  });
+}
+
 let expenses = [];
 let storageLoadFailed = false;
 let movementType = 'expense';
@@ -99,7 +225,7 @@ function openMovementForm(type) {
   categoryExamples.textContent = showingIncome
     ? 'Informe o nome ou escolha uma categoria, como Salário ou Reembolso.'
     : 'Informe o nome ou escolha uma categoria, como Mercado ou Luz.';
-  renderCategoryOptions(showingIncome ? INCOME_CATEGORIES : EXPENSE_CATEGORIES);
+  renderCategoryOptions(categoriesFor(type));
   statusMessage.textContent = '';
   (showingIncome ? categoryInput : descriptionInput).focus();
 }
@@ -209,12 +335,19 @@ function deleteExpense(expense) {
 
 function createExpenseRow(expense) {
   const row = document.createElement('li');
+  const icon = document.createElement('span');
   const details = document.createElement('div');
   const description = document.createElement('span');
   const date = document.createElement('small');
   const amount = document.createElement('span');
   const deleteButton = document.createElement('button');
 
+  row.className = 'movement-row';
+  icon.className = isIncome(expense) ? 'movement-icon is-income' : 'movement-icon';
+  icon.textContent = isIncome(expense) ? '↗' : '↘';
+  icon.setAttribute('aria-hidden', 'true');
+  description.className = 'movement-description';
+  date.className = 'movement-meta';
   description.textContent = expense.desc;
   const dateLabel = expense.date.split('-').reverse().join('/');
   const category = expense.category || (isIncome(expense) ? 'Entrada' : 'Despesa');
@@ -228,11 +361,23 @@ function createExpenseRow(expense) {
   amount.textContent = (isIncome(expense) ? '+ ' : '− ') + formatCurrency(expense.cents);
 
   deleteButton.type = 'button';
-  deleteButton.textContent = 'Excluir';
+  deleteButton.className = 'delete-movement';
+  deleteButton.title = 'Excluir';
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('fill', 'none');
+  svg.setAttribute('stroke', 'currentColor');
+  svg.setAttribute('stroke-width', '1.7');
+  svg.setAttribute('stroke-linecap', 'round');
+  svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  path.setAttribute('d', 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v7m4-7v7');
+  svg.append(path);
+  deleteButton.append(svg);
   deleteButton.setAttribute('aria-label', 'Excluir lançamento: ' + expense.desc);
   deleteButton.addEventListener('click', () => deleteExpense(expense));
 
-  row.append(details, amount, deleteButton);
+  row.append(icon, details, amount, deleteButton);
   return row;
 }
 
@@ -313,4 +458,5 @@ cancelButton.addEventListener('click', () => {
   statusMessage.textContent = '';
 });
 movementFilter.addEventListener('change', renderExpenseList);
+setupMenu();
 render();
