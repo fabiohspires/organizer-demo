@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Organizer · Controle de gastos</title>
-    <link rel="stylesheet" href="./style.css?v=contas-vencidas-1">
+    <link rel="stylesheet" href="./style.css?v=fatura-csv-1">
   </head>
   <body>
     <main>
@@ -238,6 +238,7 @@
 
           <div class="credit-actions">
             <button type="button" class="secondary-button" id="credit-open-purchase" aria-controls="credit-purchase-form" aria-expanded="false">+ Adicionar gasto</button>
+            <button id="credit-open-import" type="button" aria-expanded="false" aria-controls="credit-import-form">Importar fatura CSV</button>
             <button type="button" id="credit-edit-card">Editar cartão</button>
           </div>
           <form class="credit-purchase" id="credit-purchase-form" hidden>
@@ -257,6 +258,26 @@
             <div class="credit-actions">
               <button class="secondary-button" type="submit">Salvar compra</button>
               <button type="button" id="credit-purchase-cancel">Cancelar</button>
+            </div>
+          </form>
+
+          <form class="credit-purchase" id="credit-import-form" hidden>
+            <h2>Importar fatura CSV</h2>
+            <p class="hint">Escolha o mês de fechamento no Organizer e confira a prévia. O arquivo fica neste navegador.</p>
+            <div class="grid">
+              <div><label for="credit-import-month">Mês da fatura no Organizer</label><input id="credit-import-month" type="month" placeholder="AAAA-MM" required></div>
+              <div><label for="credit-import-file">Arquivo CSV da fatura</label><input id="credit-import-file" type="file" accept=".csv,text/csv"></div>
+            </div>
+            <button id="credit-import-example" type="button">Usar exemplo fictício</button>
+            <p id="credit-import-status" class="notice" role="status"></p>
+            <div id="credit-import-preview" hidden>
+              <p class="hint">Pagamentos e créditos não são importados. Cada parcela vale só para esta fatura; o total pode diferir do banco.</p>
+              <ul id="credit-import-rows" class="credit-import-rows" aria-label="Compras encontradas"></ul>
+              <p id="credit-import-total" role="status"></p>
+            </div>
+            <div class="credit-actions">
+              <button class="secondary-button" id="credit-import-save" type="submit" disabled>Importar selecionadas</button>
+              <button id="credit-import-cancel" type="button">Cancelar</button>
             </div>
           </form>
 
@@ -318,7 +339,7 @@
         </div>
         <section class="insights-report budget-panel" aria-labelledby="budget-title">
           <h2 id="budget-title">Limites por categoria</h2>
-          <p class="hint">Para o mês acima, somamos as despesas registradas e o valor total das compras no cartão na data da compra. Não registre a mesma compra nas duas listas.</p>
+          <p class="hint">Para o mês acima, somamos despesas registradas, compras manuais pelo valor total e importadas pelo valor e data no CSV. Não registre a mesma compra duas vezes.</p>
           <form id="budget-form">
             <div class="grid">
               <div><label for="budget-category">Categoria</label><select id="budget-category" required><option value="">Selecione uma categoria</option></select></div>
@@ -411,6 +432,6 @@
       </div>
     </dialog>
 
-    <script src="./script.js?v=contas-vencidas-1"></script>
+    <script src="./script.js?v=fatura-csv-1"></script>
   </body>
 </html>

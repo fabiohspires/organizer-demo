@@ -665,6 +665,252 @@ function createCreditSection() {
   let cardId = null;
   let editing = false;
   let invoiceMonth = null;
+  const importer = createInvoiceImporter();
+
+  function createInvoiceImporter() {
+    const form = byId('import-form');
+    const open = byId('open-import');
+    const file = byId('import-file');
+    const month = byId('import-month');
+    const preview = byId('import-preview');
+    const list = byId('import-rows');
+    const notice = byId('import-status');
+    const submit = byId('import-save');
+    let report = null;
+    let selected = [];
+    let version = 0;
+
+    function fold(text) {
+      return text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim().replace(/\s+/g, ' ');
+    }
+
+    function tokenize(text, delimiter) {
+      const rows = [];
+      let row = [];
+      let value = '';
+      let quote = false;
+      let closed = false;
+      const cell = () => { row.push(value.trim()); value = ''; closed = false; };
+      const line = () => {
+        cell();
+        if (row.some(Boolean)) rows.push(row);
+        row = [];
+        if (rows.length > 1001) throw Error('Use um CSV com até 1.000 lançamentos.');
+      };
+      for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+        if (quote) {
+          if (ch !== '"') value += ch;
+          else if (text[i + 1] === '"') { value += ch; i++; }
+          else { quote = false; closed = true; }
+        } else if (ch === delimiter) {
+          cell();
+        } else if (ch === '\n' || ch === '\r') {
+          if (ch === '\r' && text[i + 1] === '\n') i++;
+          line();
+        } else if (closed) {
+          if (ch !== ' ' && ch !== '\t') throw Error('O arquivo tem aspas fora do padrão CSV.');
+        } else if (ch === '"') {
+          if (value.trim()) throw Error('O arquivo tem aspas fora do padrão CSV.');
+          value = '';
+          quote = true;
+        } else {
+          value += ch;
+        }
+      }
+      if (quote) throw Error('O arquivo tem aspas incompletas.');
+      line();
+      return rows;
+    }
+
+    function parseAmount(text) {
+      let value = text.replace(/R\$/gi, '').replace(/\s/g, '').replace('−', '-');
+      if (/^[+-]?\d{1,3}(\.\d{3})+,\d{1,2}$/.test(value)) value = value.replace(/\./g, '');
+      if (!/^[+-]?\d{1,8}(?:[.,]\d{1,2})?$/.test(value)) return null;
+      const absolute = value.replace(/^[+-]/, '');
+      const cents = parseAmountInCents(absolute) ?? 0;
+      return value.startsWith('-') ? -cents : cents;
+    }
+
+    function parse(text) {
+      const content = text.replace(/^\uFEFF/, '').trim();
+      const header = content.split(/\r\n|\n|\r/, 1)[0];
+      const aliases = { date: ['date','data'], name: ['title','titulo','descricao'],
+        cents: ['amount','valor'], category: ['category','categoria'] };
+      for (const separator of [',', ';', '\t']) {
+        const columns = header.split(separator).map((name) => fold(name.replace(/^\s*"|"\s*$/g, '')));
+        if (columns.includes('identificador') || columns.includes('identifier')) continue;
+        const idx = Object.fromEntries(Object.entries(aliases).map(([key, names]) =>
+          [key, columns.findIndex((name) => names.includes(name))]));
+        if ([idx.date, idx.name, idx.cents].includes(-1)) continue;
+        const [, ...lines] = tokenize(content, separator);
+        const result = { rows: [], credits: 0, invalid: 0 };
+        const occurrences = new Map();
+        for (const row of lines) {
+          const rawDate = row[idx.date] ?? '';
+          const date = rawDate.replace(/^(\d{2})\/(\d{2})\/(\d{4})$/, '$3-$2-$1');
+          const name = (row[idx.name] ?? '').replace(/\s+/g, ' ');
+          const cents = parseAmount(row[idx.cents] ?? '');
+          const category = row[idx.category] ?? '';
+          if (row.length !== columns.length || !validDate(date) || !name || name.length > 300 || cents === null) {
+            result.invalid++;
+            continue;
+          }
+          if (cents <= 0 || fold(category) === 'payment' ||
+              /^(?:pagamento (?:recebido|da fatura|de fatura)|payment received|fatura paga)(?:$|\s*[-:])/.test(fold(name))) {
+            result.credits++;
+            continue;
+          }
+          const signature = JSON.stringify([date, fold(name), cents]);
+          const count = (occurrences.get(signature) ?? 0) + 1;
+          occurrences.set(signature, count);
+          const part = name.match(/(?:\s|^)([1-9]\d?)\s*\/\s*([1-9]\d?)$/);
+          result.rows.push({ date, name, cents, category, signature, count,
+            part: part && Number(part[1]) <= Number(part[2]) && Number(part[2]) > 1 ? part[1] + '/' + part[2] : null });
+        }
+        return result;
+      }
+      throw Error('Use o CSV da fatura com data, descrição e valor. PDF, OFX e extrato da conta não são aceitos.');
+    }
+
+    function updateSelection() {
+      const chosen = selected.filter((entry) => entry.checkbox.checked);
+      byId('import-total').textContent = chosen.length + ' selecionadas · ' +
+        formatCurrency(chosen.reduce((sum, entry) => sum + entry.item.cents, 0));
+      submit.disabled = !chosen.length || !validMonth(month.value);
+    }
+
+    function draw() {
+      selected = [];
+      list.replaceChildren();
+      preview.hidden = !report;
+      submit.disabled = true;
+      const card = cardInView();
+      if (!report || !card) return;
+      if (!validMonth(month.value)) {
+        notice.textContent = 'Informe o mês da fatura no formato AAAA-MM.';
+        byId('import-total').textContent = '';
+        return;
+      }
+      const imported = new Set(card.purchases.map((purchase) => purchase.csvKey).filter(Boolean));
+      const manual = invoiceLines(card, month.value).filter(({ purchase }) => !purchase.csvKey);
+      let duplicates = 0;
+      let review = 0;
+      for (const item of report.rows) {
+        const key = JSON.stringify([month.value, item.signature, item.count]);
+        if (imported.has(key)) { duplicates++; continue; }
+        const suspect = manual.some(({ purchase, cents }) => cents === item.cents &&
+          (purchase.date === item.date || fold(purchase.name) === fold(item.name)));
+        if (suspect) review++;
+        const row = node('li', 'credit-import-row');
+        const label = node('label', '');
+        const checkbox = node('input', '');
+        checkbox.type = 'checkbox';
+        checkbox.checked = !suspect;
+        const detail = node('span', '');
+        detail.append(node('strong', '', item.name), node('small', '',
+          [readableDate(item.date), item.category, suspect ? 'Possível duplicata: confira antes de marcar.' : ''].filter(Boolean).join(' · ')));
+        label.append(checkbox, detail, node('strong', 'credit-purchase-value', formatCurrency(item.cents)));
+        row.append(label);
+        list.append(row);
+        selected.push({ item, key, checkbox });
+        checkbox.addEventListener('change', updateSelection);
+      }
+      notice.textContent = [
+        selected.length ? selected.length + ' lançamentos para revisar' : 'Nenhuma compra nova',
+        duplicates ? duplicates + ' já importadas' : '',
+        review ? review + ' possíveis duplicatas desmarcadas' : '',
+        report.credits ? report.credits + ' linhas de pagamentos, créditos ou valor zero ignoradas' : '',
+        report.invalid ? report.invalid + ' linhas inválidas ignoradas' : '',
+      ].filter(Boolean).join(' · ') + '.';
+      updateSelection();
+    }
+
+    function previewText(text) {
+      try {
+        report = parse(text);
+        draw();
+      } catch (error) {
+        report = null;
+        draw();
+        notice.textContent = error.message;
+      }
+    }
+
+    function reset() {
+      version++;
+      form.hidden = true;
+      open.setAttribute('aria-expanded', 'false');
+      file.value = '';
+      report = null;
+      notice.textContent = '';
+      draw();
+    }
+
+    open.addEventListener('click', () => {
+      if (form.hidden) {
+        hidePurchaseForm();
+        month.value = invoiceMonth;
+        form.hidden = false;
+        open.setAttribute('aria-expanded', 'true');
+      }
+      file.focus();
+    });
+    byId('import-cancel').addEventListener('click', () => { reset(); open.focus(); });
+    month.addEventListener('input', draw);
+    file.addEventListener('change', async () => {
+      const token = ++version;
+      const picked = file.files?.[0];
+      report = null;
+      notice.textContent = '';
+      draw();
+      if (!picked) return;
+      if (!/\.csv$/i.test(picked.name) || picked.size > 1024 * 1024) {
+        notice.textContent = 'Escolha um arquivo .csv de até 1 MB.';
+        return;
+      }
+      notice.textContent = 'Lendo arquivo…';
+      try {
+        const text = await picked.text();
+        if (token === version) previewText(text);
+      } catch {
+        if (token === version) notice.textContent = 'Não consegui abrir o arquivo neste navegador.';
+      }
+    });
+    byId('import-example').addEventListener('click', () => {
+      version++;
+      file.value = '';
+      const m = validMonth(month.value) ? month.value : invoiceMonth;
+      previewText('date,title,amount,category\n' + m + '-03,"Mercado, exemplo",75.40,Mercado\n' +
+        m + '-06,Fone fictício - Parcela 2/3,49.90,\n' + m + '-08,Pagamento recebido,-125.30,payment');
+    });
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      const card = cardInView();
+      if (!card || !validMonth(month.value)) return;
+      const existing = new Set(card.purchases.map((purchase) => purchase.csvKey).filter(Boolean));
+      const categories = new Map(categoriesFor('expense').map((item) => [fold(item.name), item]));
+      const additions = selected.filter(({ checkbox, key }) => checkbox.checked && !existing.has(key))
+        .map(({ item, key }) => {
+          const category = categories.get(fold(item.category));
+          return { id: createId(), name: item.name.slice(0, 80), date: item.date, cents: item.cents,
+            firstMonth: month.value, installments: 1, category: category?.name ?? null,
+            categoryId: category?.id ?? null, usesCategoryName: false, csvKey: key, csvPart: item.part };
+        });
+      if (!additions.length) return;
+      const updated = { ...card, purchases: [...card.purchases, ...additions] };
+      if (!save(cards.map((entry) => entry.id === card.id ? updated : entry))) {
+        notice.textContent = 'Não foi possível salvar a importação neste navegador.';
+        return;
+      }
+      invoiceMonth = month.value;
+      reset();
+      renderInvoice(updated);
+      status.textContent = 'Importação concluída: ' + additions.length + ' lançamentos em ' + monthLabelFor(invoiceMonth) + '.';
+      open.focus();
+    });
+    return { reset };
+  }
 
   function load() {
     try {
@@ -929,6 +1175,7 @@ function createCreditSection() {
   }
 
   function renderPage(page, focus) {
+    importer.reset();
     cardId = page.startsWith('cartao/') ? page.slice('cartao/'.length) : null;
     const card = cardInView();
     editing = false;
@@ -946,6 +1193,7 @@ function createCreditSection() {
   }
 
   function showCardForm(card) {
+    importer.reset();
     editing = Boolean(card);
     hidePurchaseForm();
     byId('details').hidden = true;
@@ -973,7 +1221,10 @@ function createCreditSection() {
   function openCardPurchase(card, purchase, { invoice = null, restoreFocus, onChange = () => {} }) {
     const category = categoryForMovement({ ...purchase, type: 'expense' });
     const name = purchase.usesCategoryName ? category || purchase.name : purchase.name;
-    const extra = invoice ? [
+    const extra = purchase.csvKey ? [
+      ['Fatura importada', monthLabelFor(purchase.firstMonth)],
+      ['Origem', purchase.csvPart ? 'CSV · Parcela ' + purchase.csvPart : 'CSV da fatura'],
+    ] : invoice ? [
       ['Fatura', monthLabelFor(invoiceMonth)],
       ['Nesta fatura', formatCurrency(invoice.cents)],
       ['Parcelamento', purchase.installments > 1 ? (invoice.index + 1) + ' de ' + purchase.installments : 'À vista'],
@@ -985,7 +1236,7 @@ function createCreditSection() {
     recordDetails.open({
       ...purchase, name, category, card: true, type: 'expense', context: card.name, extra,
       save: (fields) => {
-        const firstMonth = fields.date === purchase.date ? purchase.firstMonth :
+        const firstMonth = (purchase.csvKey && validDate(fields.date)) || fields.date === purchase.date ? purchase.firstMonth :
           validDate(fields.date) ? firstInvoiceMonth(fields.date, card.closeDay) : null;
         const updated = { ...purchase, ...fields, firstMonth };
         if (!validPurchase(updated)) return 'Confira a data, o valor e o número de parcelas.';
@@ -1034,7 +1285,8 @@ function createCreditSection() {
       const category = categoryForMovement({ ...purchase, type: 'expense' });
       const description = purchase.usesCategoryName ? category || purchase.name : purchase.name;
       const meta = [purchase.date.split('-').reverse().join('/'), category,
-        purchase.installments > 1 ? 'Parcela ' + (index + 1) + '/' + purchase.installments : 'À vista'].filter(Boolean);
+        purchase.csvKey ? (purchase.csvPart ? 'Parcela ' + purchase.csvPart + ' · CSV' : 'Importado por CSV') :
+          purchase.installments > 1 ? 'Parcela ' + (index + 1) + '/' + purchase.installments : 'À vista'].filter(Boolean);
       const row = node('li', 'credit-purchase-row');
       const detail = node('span', 'credit-purchase-detail');
       detail.append(node('strong', '', description), node('small', '', meta.join(' · ')));
@@ -1073,6 +1325,7 @@ function createCreditSection() {
   }
 
   function openPurchaseForm() {
+    importer.reset();
     if (!purchaseForm.hidden) {
       byId('purchase-name').focus();
       return;
@@ -1211,8 +1464,8 @@ function createRecordDetails() {
     const rows = [
       ['Nome', record.name],
       ['Categoria', record.category || 'Sem categoria'],
-      [record.card ? 'Data da compra' : 'Data do lançamento', readableDate(record.date)],
-      [record.card ? 'Valor total da compra' : 'Valor', formatCurrency(record.cents)],
+      [record.csvKey ? 'Data no CSV' : record.card ? 'Data da compra' : 'Data do lançamento', readableDate(record.date)],
+      [record.csvKey ? 'Valor lançado na fatura' : record.card ? 'Valor total da compra' : 'Valor', formatCurrency(record.cents)],
       ...record.extra,
     ];
     list.replaceChildren();
@@ -1254,10 +1507,10 @@ function createRecordDetails() {
     nameInput.value = record.usesCategoryName ? '' : record.name;
     byId('amount').value = String(Math.floor(record.cents / 100)) + ',' + String(record.cents % 100).padStart(2, '0');
     byId('date').value = record.date;
-    byId('amount-label').textContent = record.card ? 'Valor total da compra (R$)' : 'Valor (R$)';
-    byId('date-label').textContent = record.card ? 'Data da compra' : 'Dia';
-    byId('installments-field').hidden = !record.card;
-    installmentsInput.disabled = !record.card;
+    byId('amount-label').textContent = record.csvKey ? 'Valor na fatura (R$)' : record.card ? 'Valor total da compra (R$)' : 'Valor (R$)';
+    byId('date-label').textContent = record.csvKey ? 'Data no CSV' : record.card ? 'Data da compra' : 'Dia';
+    byId('installments-field').hidden = !record.card || Boolean(record.csvKey);
+    installmentsInput.disabled = !record.card || Boolean(record.csvKey);
     installmentsInput.value = String(record.installments ?? 1);
     show('edit');
     nameInput.focus();
@@ -1312,7 +1565,7 @@ function createRecordDetails() {
   byId('delete').addEventListener('click', () => {
     show('confirm');
     byId('confirm-text').textContent = record.card
-      ? 'Excluir esta compra? Todas as parcelas serão removidas das faturas.'
+      ? (record.csvKey ? 'Excluir este lançamento importado da fatura?' : 'Excluir esta compra? Todas as parcelas serão removidas das faturas.')
       : 'Excluir este lançamento? Ele será removido do histórico e dos totais.';
     byId('cancel-delete').focus();
   });
@@ -1676,7 +1929,7 @@ function createStatisticsSection() {
     previous.disabled = !offsetMonth(-1);
     next.disabled = !offsetMonth(1);
     byId('note').textContent = useCredit
-      ? 'Valor total por data da compra, mesmo quando parcelada. Para ver parcelas por mês de fechamento, abra a fatura do cartão.'
+      ? 'Compras manuais entram pelo total na data da compra. Importadas entram pelo valor e data do CSV. Para ver o mês de fechamento, abra a fatura.'
       : 'Só despesas registradas na tela inicial. Entradas e compras do cartão não entram neste total.';
     byId('status').textContent = records === null
       ? 'Não consegui carregar esses gastos neste navegador. O total não foi calculado.' : message;
