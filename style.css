@@ -389,3 +389,11 @@ ul { list-style: none; padding: 0; margin: 0; }
 .insights-entry-button { grid-template-columns: minmax(0, 1fr) auto auto; font-size: 0.8rem; }
 .insights-entry-detail strong, .insights-entry-detail small { display: block; }
 .insights-entry-detail small { font-size: 0.73rem; color: var(--muted); }
+
+/* Situação da fatura */
+.credit-payment { border-top: 1px solid #d7d0f7; display: grid; gap: 0.35rem; justify-items: start; margin-top: 0.6rem; padding-top: 0.6rem; }
+#credit-invoice-payment { font-size: 0.85rem; font-weight: 700; }
+#credit-invoice-payment[data-state="paid"], .credit-tile small.credit-payment-paid { color: var(--income); }
+#credit-invoice-payment[data-state="review"], #credit-invoice-payment[data-state="overdue"],
+.credit-tile small.credit-payment-review, .credit-tile small.credit-payment-overdue { color: var(--expense); }
+#credit-close-hint { margin-top: 0.4rem; }

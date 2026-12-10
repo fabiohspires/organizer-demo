@@ -678,7 +678,15 @@ function createCreditSection() {
       typeof card.name === 'string' && card.name.trim() && card.name.length <= 40 &&
       typeof card.lastFour === 'string' && /^(?:\d{4})?$/.test(card.lastFour) &&
       Number.isInteger(card.closeDay) && card.closeDay >= 1 && card.closeDay <= 31 &&
+      (card.dueDay == null || Number.isInteger(card.dueDay) && card.dueDay >= 1 && card.dueDay <= 31) &&
+      (card.paidInvoices === undefined || validPaidInvoices(card.paidInvoices)) &&
       Array.isArray(card.purchases) && card.purchases.every(validPurchase));
+  }
+
+  function validPaidInvoices(payments) {
+    return Boolean(payments && typeof payments === "object" && !Array.isArray(payments) &&
+      Object.entries(payments).every(([month, payment]) => validMonth(month) && payment &&
+        Number.isSafeInteger(payment.cents) && payment.cents > 0 && validDate(payment.paidOn)));
   }
 
   function validPurchase(purchase) {
@@ -760,6 +768,74 @@ function createCreditSection() {
     return lines.reduce((total, line) => total + line.cents, 0);
   }
 
+  function invoiceDueDate(card, month) {
+    if (!card.dueDay) return null;
+    const dueMonth = card.dueDay <= card.closeDay ? monthAt(month, 1) : month;
+    return dueMonth ? dueMonth + '-' + String(closingDay(dueMonth, card.dueDay)).padStart(2, '0') : null;
+  }
+
+  function paymentState(card, month, total, dueDate) {
+    const payment = card.paidInvoices?.[month];
+    if (payment) return payment.cents === total ? 'paid' : 'review';
+    if (!total) return 'empty';
+    return dueDate && dueDate < formatLocalDate() ? 'overdue' : 'unpaid';
+  }
+
+  function dashboardInvoice(card) {
+    const current = currentInvoice(card);
+    const pastTotals = new Map();
+    for (const purchase of card.purchases) {
+      const base = Math.floor(purchase.cents / purchase.installments);
+      const remainder = purchase.cents % purchase.installments;
+      for (let index = 0; index < purchase.installments; index++) {
+        const month = monthAt(purchase.firstMonth, index);
+        if (!month || month >= current) break;
+        pastTotals.set(month, (pastTotals.get(month) ?? 0) + base + Number(index < remainder));
+      }
+    }
+    for (const month of Object.keys(card.paidInvoices ?? {})) {
+      if (month < current && !pastTotals.has(month)) pastTotals.set(month, 0);
+    }
+    // Não esconda uma fatura fechada e ainda pendente ao mudar o ciclo.
+    return [...pastTotals].filter(([month, total]) => card.paidInvoices?.[month]?.cents !== total)
+      .map(([month]) => month).sort()[0] ?? current;
+  }
+
+  function renderPayment(card, total) {
+    const dueDate = invoiceDueDate(card, invoiceMonth);
+    byId('invoice-due').textContent = dueDate ? 'Vencimento: ' + readableDate(dueDate) : 'Vencimento não informado.';
+    const payment = card.paidInvoices?.[invoiceMonth];
+    const state = paymentState(card, invoiceMonth, total, dueDate);
+    const label = byId('invoice-payment');
+    label.setAttribute('data-state', state);
+    label.textContent = state === 'paid' ? 'Paga em ' + readableDate(payment.paidOn) :
+      state === 'review' ? 'O valor mudou desde a marcação de pagamento (' + formatCurrency(payment.cents) + '). Desmarque e confira a fatura.' :
+      state === 'overdue' ? 'Vencida · pagamento não marcado' :
+      state === 'unpaid' ? 'Pagamento não marcado' : 'Sem valor a pagar';
+    const button = byId('toggle-paid');
+    button.textContent = payment ? 'Desmarcar pagamento' : 'Marcar como paga';
+    button.disabled = !total && !payment;
+  }
+
+  function togglePayment() {
+    const card = cardInView();
+    if (!card || !invoiceMonth) return;
+    const paidInvoices = { ...card.paidInvoices };
+    const previous = paidInvoices[invoiceMonth];
+    if (previous) {
+      delete paidInvoices[invoiceMonth];
+    } else {
+      const cents = invoiceTotal(invoiceLines(card, invoiceMonth));
+      if (!cents) return;
+      paidInvoices[invoiceMonth] = { cents, paidOn: formatLocalDate() };
+    }
+    const updated = { ...card, paidInvoices };
+    if (save(cards.map((item) => item.id === card.id ? updated : item))) {
+      renderInvoice(updated);
+      status.textContent = previous ? 'Pagamento desmarcado.' : 'Fatura marcada como paga.';
+    }
+  }
+
   function monthLabelFor(month) {
     return monthFormatter.format(new Date(month + '-15T12:00:00'));
   }
@@ -811,17 +887,24 @@ function createCreditSection() {
       return;
     }
     for (const card of cards) {
-      const month = currentInvoice(card);
+      const month = dashboardInvoice(card);
+      const total = invoiceTotal(invoiceLines(card, month));
+      const dueDate = invoiceDueDate(card, month);
+      const state = paymentState(card, month, total, dueDate);
       const tile = node('a', 'credit-tile');
       tile.href = '#cartao/' + card.id;
       const icon = node('span', 'credit-tile-icon');
       icon.append(cardIcon());
       const identity = node('span', 'credit-tile-identity');
       identity.append(node('strong', '', card.name), node('small', '',
-        card.lastFour ? 'Final •••• ' + card.lastFour : 'Fecha dia ' + card.closeDay));
+        card.lastFour ? 'Final •••• ' + card.lastFour : 'Cartão de crédito'));
+      identity.append(node('small', '', 'Fecha dia ' + card.closeDay + (dueDate ? ' · Vence ' + readableDate(dueDate).slice(0, 5) : '')));
       const amount = node('span', 'credit-tile-amount');
       amount.append(node('small', '', 'Fatura de ' + monthLabelFor(month)),
-        node('strong', '', formatCurrency(invoiceTotal(invoiceLines(card, month)))));
+        node('strong', '', formatCurrency(total)));
+      if (['paid', 'review', 'overdue'].includes(state)) {
+        amount.append(node('small', 'credit-payment-' + state, state === 'paid' ? 'Paga' : state === 'review' ? 'Revisar pagamento' : 'Vencida'));
+      }
       const arrow = node('span', 'credit-tile-arrow', '›');
       arrow.setAttribute('aria-hidden', 'true');
       tile.append(icon, identity, amount, arrow);
@@ -842,7 +925,7 @@ function createCreditSection() {
     cardId = page.startsWith('cartao/') ? page.slice('cartao/'.length) : null;
     const card = cardInView();
     editing = false;
-    invoiceMonth = card ? currentInvoice(card) : null;
+    invoiceMonth = card ? dashboardInvoice(card) : null;
     hidePurchaseForm();
     status.textContent = loadFailed
       ? 'Não consegui carregar seus cartões. Nenhuma alteração será salva.' : '';
@@ -864,6 +947,7 @@ function createCreditSection() {
     byId('name').value = card?.name ?? '';
     byId('last-four').value = card?.lastFour ?? '';
     byId('close-day').value = card?.closeDay ?? '';
+    byId('due-day').value = card?.dueDay ?? '';
     byId('close-hint').textContent = card
       ? 'Mudar o fechamento afeta só compras novas. Informe apenas os últimos 4 dígitos.'
       : 'Informe só os últimos 4 dígitos. Não digite o número completo.';
@@ -928,7 +1012,9 @@ function createCreditSection() {
     const lines = invoiceLines(card, invoiceMonth);
     const list = byId('purchases-list');
     byId('invoice-month').textContent = monthLabelFor(invoiceMonth);
-    byId('invoice-total').textContent = formatCurrency(invoiceTotal(lines));
+    const total = invoiceTotal(lines);
+    byId('invoice-total').textContent = formatCurrency(total);
+    renderPayment(card, total);
     byId('invoice-close').textContent = 'Fechamento previsto pelo cadastro atual: ' +
       String(closingDay(invoiceMonth, card.closeDay)).padStart(2, '0') + '/' +
       invoiceMonth.slice(5) + '/' + invoiceMonth.slice(0, 4);
@@ -961,10 +1047,11 @@ function createCreditSection() {
     const name = byId('name').value.trim().replace(/\s+/g, ' ');
     const lastFour = byId('last-four').value.trim();
     const closeDay = Number(byId('close-day').value);
+    const dueDay = byId('due-day').value === '' ? null : Number(byId('due-day').value);
     const previous = editing ? cardInView() : null;
-    const card = { id: previous?.id ?? createId(), name, lastFour, closeDay, purchases: previous?.purchases ?? [] };
+    const card = { ...previous, id: previous?.id ?? createId(), name, lastFour, closeDay, dueDay, purchases: previous?.purchases ?? [] };
     if (!validCard(card)) {
-      status.textContent = 'Informe um nome, um dia de fechamento de 1 a 31 e, se quiser, só os quatro últimos dígitos.';
+      status.textContent = 'Informe um nome, dias de 1 a 31 para fechamento e vencimento, e no máximo os quatro últimos dígitos.';
       return;
     }
     const next = previous ? cards.map((item) => item.id === card.id ? card : item) : [...cards, card];
@@ -1070,6 +1157,7 @@ function createCreditSection() {
     byId('prev').addEventListener('click', () => changeInvoice(-1));
     byId('next').addEventListener('click', () => changeInvoice(1));
     byId('current').addEventListener('click', () => changeInvoice(0));
+    byId('toggle-paid').addEventListener('click', togglePayment);
   }
 
   function statisticsPurchases() {

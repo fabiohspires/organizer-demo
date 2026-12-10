@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Organizer · Controle de gastos</title>
-    <link rel="stylesheet" href="./style.css?v=estatisticas-detalhes-1">
+    <link rel="stylesheet" href="./style.css?v=faturas-pagas-1">
   </head>
   <body>
     <main>
@@ -198,6 +198,9 @@
               <input id="credit-close-day" type="number" min="1" max="31" step="1" required placeholder="Ex.: 20">
             </div>
           </div>
+          <label for="credit-due-day">Dia do vencimento (opcional)</label>
+          <input id="credit-due-day" type="number" min="1" max="31" step="1" placeholder="Ex.: 27" aria-describedby="credit-due-help">
+          <p class="hint" id="credit-due-help">Se for igual ou anterior ao dia de fechamento, o vencimento fica no mês seguinte.</p>
           <p class="hint" id="credit-close-hint">Informe só os últimos 4 dígitos. Não digite o número completo.</p>
           <div class="credit-actions">
             <button class="secondary-button" type="submit">Salvar cartão</button>
@@ -218,6 +221,12 @@
               <strong id="credit-invoice-total">R$ 0,00</strong>
             </div>
             <p class="hint" id="credit-invoice-close"></p>
+            <p class="hint" id="credit-invoice-due"></p>
+            <div class="credit-payment">
+              <p id="credit-invoice-payment" aria-live="polite"></p>
+              <button type="button" id="credit-toggle-paid" class="secondary-button">Marcar como paga</button>
+              <p class="hint">Só registra no Organizer. Não paga o banco nem duplica a despesa.</p>
+            </div>
             <button type="button" class="credit-current" id="credit-current">Ver fatura atual</button>
           </section>
 
@@ -353,6 +362,6 @@
       </div>
     </dialog>
 
-    <script src="./script.js?v=estatisticas-detalhes-1"></script>
+    <script src="./script.js?v=faturas-pagas-1"></script>
   </body>
 </html>
