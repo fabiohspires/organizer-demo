@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Organizer · Controle de gastos</title>
+    <link rel="stylesheet" href="./style.css">
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>Organizer</h1>
+        <p>Controle de gastos</p>
+        <p class="demo-notice" role="note">Versão de teste. Use apenas dados fictícios.</p>
+      </header>
+
+      <section class="summary" aria-labelledby="total-title">
+        <h2 id="total-title">Resumo do mês</h2>
+        <span id="month"></span>
+        <div class="summary-totals" aria-live="polite">
+          <div><span>Entradas</span><strong id="income-total">R$ 0,00</strong></div>
+          <div><span>Despesas</span><strong id="total">R$ 0,00</strong></div>
+          <div><span>Saldo do mês</span><strong id="balance-total">R$ 0,00</strong></div>
+        </div>
+      </section>
+
+      <div class="actions" aria-label="Tipo de lançamento">
+        <button type="button" id="add-income" aria-controls="movement-panel" aria-expanded="false">
+          + Adicionar entrada
+        </button>
+        <button type="button" id="add-expense" aria-controls="movement-panel" aria-expanded="false">
+          − Adicionar despesa
+        </button>
+      </div>
+
+      <section id="movement-panel" aria-labelledby="add-title" hidden>
+        <h2 id="add-title">Nova despesa</h2>
+
+        <form id="entry">
+          <label id="description-label" for="desc">Nome da despesa</label>
+          <input id="desc" required maxlength="80" placeholder="Ex.: Conta de luz">
+
+          <div class="category-field" id="category-field">
+            <label for="category">Categoria</label>
+            <select id="category" required aria-describedby="category-examples">
+              <option value="">Selecione uma categoria</option>
+            </select>
+            <p class="hint" id="category-examples">Exemplos: aluguel de casa, fatura de água, conta de luz ou internet.</p>
+          </div>
+
+          <div class="grid">
+            <div>
+              <label for="amount">Valor (R$)</label>
+              <input id="amount" inputmode="decimal" maxlength="13" required placeholder="0,00">
+            </div>
+
+            <div>
+              <label for="date">Dia</label>
+              <input type="date" id="date" required>
+            </div>
+          </div>
+
+          <button type="submit" id="submit-movement">Salvar despesa</button>
+          <button type="button" class="cancel-button" id="cancel-movement">Cancelar</button>
+        </form>
+      </section>
+
+      <p id="status" role="status"></p>
+
+      <section aria-labelledby="list-title">
+        <h2 id="list-title">Seus lançamentos</h2>
+        <label for="movement-filter">Filtrar lançamentos</label>
+        <select id="movement-filter" class="movement-filter">
+          <option value="all">Todos</option>
+          <option value="income">Entradas</option>
+          <option value="expense">Despesas</option>
+        </select>
+        <p id="empty">Nenhum lançamento registrado.</p>
+        <ul id="items"></ul>
+      </section>
+
+      <p class="hint">Os dados ficam neste navegador. Não há sincronização nem backup.</p>
+    </main>
+
+    <script src="./script.js"></script>
+  </body>
+</html>
