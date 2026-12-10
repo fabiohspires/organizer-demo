@@ -93,13 +93,12 @@ function openMovementForm(type) {
   incomeButton.setAttribute('aria-expanded', String(showingIncome));
   expenseButton.setAttribute('aria-expanded', String(!showingIncome));
   movementTitle.textContent = showingIncome ? 'Nova entrada' : 'Nova despesa';
-  descriptionLabel.textContent = showingIncome ? 'Nome da entrada (opcional)' : 'Nome da despesa';
+  descriptionLabel.textContent = showingIncome ? 'Nome da entrada' : 'Nome da despesa';
   descriptionInput.placeholder = showingIncome ? 'Se deixar em branco, usamos a categoria' : 'Ex.: Conta de luz';
-  categoryInput.required = showingIncome;
   submitButton.textContent = showingIncome ? 'Salvar entrada' : 'Salvar despesa';
   categoryExamples.textContent = showingIncome
-    ? 'Exemplos: salário, renda extra ou reembolso.'
-    : 'Preencha o nome ou escolha uma categoria. Se usar os dois, o nome tem preferência.';
+    ? 'Informe o nome ou escolha uma categoria, como Salário ou Reembolso.'
+    : 'Informe o nome ou escolha uma categoria, como Mercado ou Luz.';
   renderCategoryOptions(showingIncome ? INCOME_CATEGORIES : EXPENSE_CATEGORIES);
   statusMessage.textContent = '';
   (showingIncome ? categoryInput : descriptionInput).focus();
@@ -270,8 +269,8 @@ function handleExpenseSubmit(event) {
   const description = descriptionInput.value.trim() || category;
   const amountInCents = parseAmountInCents(amountInput.value);
 
-  if (!showingIncome && !description) {
-    statusMessage.textContent = 'Informe o nome da despesa ou escolha uma categoria.';
+  if (!description) {
+    statusMessage.textContent = 'Informe um nome ou escolha uma categoria.';
     descriptionInput.focus();
     return;
   }
@@ -279,12 +278,6 @@ function handleExpenseSubmit(event) {
   if (amountInCents === null) {
     statusMessage.textContent = 'Digite um valor positivo, como 12,50.';
     amountInput.focus();
-    return;
-  }
-
-  if (showingIncome && !category) {
-    statusMessage.textContent = 'Selecione a categoria da entrada.';
-    categoryInput.focus();
     return;
   }
 
