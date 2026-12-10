@@ -1177,6 +1177,7 @@ function createCreditSection() {
         date: purchase.date,
         cents: purchase.cents,
         category,
+        categoryId: purchase.categoryId ?? (purchase.category ? legacyCategoryId(purchase.category) : null),
         cardName: card.name,
         open: (actions) => openCardPurchase(card, purchase, actions),
       };
@@ -1363,6 +1364,172 @@ function focusRecord(list, id, fallback) {
   (triggers.find((item) => item.getAttribute('data-record-id') === id) ?? fallback).focus();
 }
 
+function createBudgetSection(getExpenses) {
+  const key = STORAGE_KEY + '-limites-v1';
+  const byId = (id) => document.getElementById('budget-' + id);
+  const picker = byId('category');
+  const amount = byId('amount');
+  const list = byId('list');
+  const status = byId('status');
+  let unavailable = false;
+  let limits = loadLimits();
+  let month = '';
+
+  function loadLimits() {
+    try {
+      const records = JSON.parse(localStorage.getItem(key) ?? '[]');
+      if (!Array.isArray(records) || records.some((item) => !item ||
+          typeof item.month !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(item.month) ||
+          typeof item.categoryId !== 'string' || !item.categoryId ||
+          typeof item.name !== 'string' || !Number.isSafeInteger(item.cents) || item.cents <= 0) ||
+          new Set(records.map((item) => JSON.stringify([item.month, item.categoryId]))).size !== records.length) {
+        throw new Error('Registro inválido');
+      }
+      return records;
+    } catch {
+      unavailable = true;
+      return [];
+    }
+  }
+
+  function write(next) {
+    if (unavailable) return false;
+    try {
+      localStorage.setItem(key, JSON.stringify(next));
+      limits = next;
+      return true;
+    } catch {
+      status.textContent = 'Não foi possível salvar os limites neste navegador.';
+      return false;
+    }
+  }
+
+  function currentLimits() {
+    return limits.filter((item) => item.month === month);
+  }
+
+  function categoryName(limit) {
+    const category = categoryCatalog.expense.find((item) => item.id === limit.categoryId);
+    return (category?.name || limit.name) + (category?.archived ? ' (inativa)' : '');
+  }
+
+  function updatePicker() {
+    const previous = picker.value;
+    const options = new Map(categoriesFor('expense').map((category) => [category.id, category.name]));
+    for (const limit of currentLimits()) options.set(limit.categoryId, categoryName(limit));
+    picker.replaceChildren();
+    const placeholder = document.createElement('option');
+    placeholder.value = '';
+    placeholder.textContent = 'Selecione uma categoria';
+    picker.append(placeholder);
+    for (const [id, name] of options) {
+      const option = document.createElement('option');
+      option.value = id;
+      option.textContent = name;
+      picker.append(option);
+    }
+    picker.value = options.has(previous) ? previous : '';
+  }
+
+  function fillAmount() {
+    const limit = currentLimits().find((item) => item.categoryId === picker.value);
+    amount.value = limit
+      ? String(Math.floor(limit.cents / 100)) + ',' + String(limit.cents % 100).padStart(2, '0') : '';
+  }
+
+  function render() {
+    updatePicker();
+    list.replaceChildren();
+    const entries = currentLimits();
+    byId('empty').hidden = unavailable || entries.length > 0;
+    if (unavailable) {
+      status.textContent = 'Não consegui carregar os limites. Nenhum dado foi sobrescrito.';
+      byId('save').disabled = true;
+      return;
+    }
+    const expenses = entries.length ? getExpenses() : [];
+    const totals = new Map();
+    for (const record of expenses ?? []) {
+      if (record.categoryId && record.date.startsWith(month + '-')) {
+        totals.set(record.categoryId, (totals.get(record.categoryId) ?? 0) + record.cents);
+      }
+    }
+    for (const limit of entries) {
+      const row = document.createElement('li');
+      const detail = document.createElement('div');
+      const name = document.createElement('strong');
+      const value = document.createElement('span');
+      const edit = document.createElement('button');
+      const remove = document.createElement('button');
+      const label = categoryName(limit);
+      const spent = totals.get(limit.categoryId) ?? 0;
+      const difference = limit.cents - spent;
+      row.className = 'budget-row';
+      name.textContent = label;
+      value.className = difference < 0 ? 'budget-over' : '';
+      value.textContent = expenses === null
+        ? 'Limite de ' + formatCurrency(limit.cents) + ' · Gastos indisponíveis'
+        : formatCurrency(spent) + ' de ' + formatCurrency(limit.cents) + ' · ' +
+          (difference < 0 ? formatCurrency(-difference) + ' acima do limite' : formatCurrency(difference) + ' restantes');
+      detail.append(name, value);
+      edit.type = remove.type = 'button';
+      edit.textContent = 'Editar';
+      remove.textContent = 'Remover';
+      edit.setAttribute('aria-label', 'Editar limite de ' + label);
+      remove.setAttribute('aria-label', 'Remover limite de ' + label);
+      edit.addEventListener('click', () => {
+        picker.value = limit.categoryId;
+        fillAmount();
+        amount.focus();
+      });
+      remove.addEventListener('click', () => {
+        if (!confirm('Remover o limite de ' + label + ' neste mês? Os gastos serão mantidos.')) return;
+        if (!write(limits.filter((item) => item !== limit))) return;
+        if (picker.value === limit.categoryId) {
+          picker.value = '';
+          amount.value = '';
+        }
+        status.textContent = 'Limite removido.';
+        render();
+        picker.focus();
+      });
+      row.append(detail, edit, remove);
+      list.append(row);
+    }
+  }
+
+  byId('form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const prior = currentLimits().find((item) => item.categoryId === picker.value);
+    const category = categoriesFor('expense').find((item) => item.id === picker.value);
+    const cents = parseAmountInCents(amount.value);
+    if (!month || (!prior && !category) || cents === null) {
+      status.textContent = 'Escolha uma categoria e digite um limite positivo.';
+      return;
+    }
+    const limit = { month, categoryId: picker.value, name: category?.name ?? prior?.name, cents };
+    if (!write(prior ? limits.map((item) => item === prior ? limit : item) : [...limits, limit])) return;
+    status.textContent = 'Limite salvo.';
+    picker.value = '';
+    amount.value = '';
+    render();
+    picker.focus();
+  });
+  picker.addEventListener('change', fillAmount);
+
+  return {
+    show(selectedMonth) {
+      if (month !== selectedMonth) {
+        month = selectedMonth;
+        picker.value = '';
+        amount.value = '';
+        status.textContent = '';
+      }
+      render();
+    },
+  };
+}
+
 function createStatisticsSection() {
   const byId = (name) => document.getElementById('stats-' + name);
   const source = byId('source');
@@ -1371,6 +1538,11 @@ function createStatisticsSection() {
   const next = byId('next');
   const groups = new Map();
   let month = currentMonth();
+  const budgets = createBudgetSection(() => {
+    const manual = readExpenses(false);
+    const credit = readExpenses(true);
+    return manual === null || credit === null ? null : manual.concat(credit);
+  });
 
   function currentMonth() {
     return formatLocalDate().slice(0, 7);
@@ -1393,6 +1565,7 @@ function createStatisticsSection() {
       date: expense.date,
       cents: expense.cents,
       category: categoryForMovement(expense),
+      categoryId: expense.categoryId ?? (expense.category ? legacyCategoryId(expense.category) : null),
       open: (actions) => openExpenseDetails(expense, actions),
     }));
   }
@@ -1508,6 +1681,7 @@ function createStatisticsSection() {
     byId('status').textContent = records === null
       ? 'Não consegui carregar esses gastos neste navegador. O total não foi calculado.' : message;
     byId('content').hidden = records === null;
+    budgets.show(month);
     if (records === null) return;
 
     const { total, byDay, byCategory, peak } = calculate(records);

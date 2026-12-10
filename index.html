@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Organizer · Controle de gastos</title>
-    <link rel="stylesheet" href="./style.css?v=contas-recorrentes-1">
+    <link rel="stylesheet" href="./style.css?v=limites-mensais-1">
   </head>
   <body>
     <main>
@@ -316,6 +316,20 @@
             </section>
           </div>
         </div>
+        <section class="insights-report budget-panel" aria-labelledby="budget-title">
+          <h2 id="budget-title">Limites por categoria</h2>
+          <p class="hint">Para o mês acima, somamos as despesas registradas e o valor total das compras no cartão na data da compra. Não registre a mesma compra nas duas listas.</p>
+          <form id="budget-form">
+            <div class="grid">
+              <div><label for="budget-category">Categoria</label><select id="budget-category" required><option value="">Selecione uma categoria</option></select></div>
+              <div><label for="budget-amount">Limite (R$)</label><input id="budget-amount" inputmode="decimal" maxlength="13" placeholder="Ex.: 600,00" required></div>
+            </div>
+            <button class="secondary-button" id="budget-save" type="submit">Salvar limite</button>
+          </form>
+          <p id="budget-status" class="notice" role="status"></p>
+          <p class="hint budget-empty" id="budget-empty">Nenhum limite para este mês.</p>
+          <ul id="budget-list"></ul>
+        </section>
       </section>
 
       <section class="panel utility-panel" id="recurring-panel" aria-labelledby="recurring-title" hidden>
@@ -392,6 +406,6 @@
       </div>
     </dialog>
 
-    <script src="./script.js?v=contas-recorrentes-1"></script>
+    <script src="./script.js?v=limites-mensais-1"></script>
   </body>
 </html>

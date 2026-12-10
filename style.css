@@ -407,3 +407,15 @@ ul { list-style: none; padding: 0; margin: 0; }
 .recurring-row { padding: 0.6rem; border: 1px solid var(--border); border-radius: 10px; overflow-wrap: anywhere; }
 .recurring-row button { font-size: 0.8rem; }
 .recurring-stop { color: var(--expense); }
+
+/* Limites mensais */
+.budget-panel { margin-top: 1rem; }
+.budget-panel .grid { margin-top: 0.6rem; }
+.budget-empty { margin-top: 0.75rem; }
+.budget-row { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; border-top: 1px solid var(--border); padding-block: 0.55rem; }
+.budget-row:first-child { margin-top: 0.65rem; }
+.budget-row div { flex: 1 1 14rem; min-width: 0; }
+.budget-row strong, .budget-row span { display: block; overflow-wrap: anywhere; }
+.budget-row span { color: var(--muted); font-size: 0.85rem; }
+.budget-row .budget-over { color: var(--expense); font-weight: 650; }
+.budget-row button { font-size: 0.8rem; }
