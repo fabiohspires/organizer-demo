@@ -48,6 +48,7 @@ const dashboardView = document.getElementById('dashboard-view');
 const profilePanel = document.getElementById('profile-panel');
 const settingsPanel = document.getElementById('settings-panel');
 const creditPanel = document.getElementById('credit-panel');
+const statsPanel = document.getElementById('stats-panel');
 const categoryForm = document.getElementById('category-form');
 const newCategoryType = document.getElementById('new-category-type');
 const newCategoryName = document.getElementById('new-category-name');
@@ -292,12 +293,19 @@ function renderPage({ focus = false } = {}) {
   const showingProfile = currentPage === 'perfil';
   const showingSettings = currentPage === 'configuracoes';
   const showingCredit = currentPage === 'cartoes' || currentPage.startsWith('cartao/');
+  const showingStats = currentPage === 'estatisticas';
 
   accountMenu.open = false;
-  dashboardView.hidden = showingProfile || showingSettings || showingCredit;
+  dashboardView.hidden = showingProfile || showingSettings || showingCredit || showingStats;
   profilePanel.hidden = !showingProfile;
   settingsPanel.hidden = !showingSettings;
   creditPanel.hidden = !showingCredit;
+  statsPanel.hidden = !showingStats;
+
+  if (showingStats) {
+    statisticsSection.show(focus);
+    return;
+  }
 
   if (showingCredit) {
     creditSection.renderPage(currentPage, focus);
@@ -1034,7 +1042,16 @@ function createCreditSection() {
     byId('current').addEventListener('click', () => changeInvoice(0));
   }
 
-  return { setup, renderPage, renderDashboard };
+  function statisticsPurchases() {
+    if (loadFailed) return null;
+    return cards.flatMap((card) => card.purchases.map((purchase) => ({
+      date: purchase.date,
+      cents: purchase.cents,
+      category: categoryForMovement({ ...purchase, type: 'expense' }),
+    })));
+  }
+
+  return { setup, renderPage, renderDashboard, statisticsPurchases };
 }
 
 function createRecordDetails() {
@@ -1214,8 +1231,121 @@ function focusRecord(list, id, fallback) {
   (triggers.find((item) => item.getAttribute('data-record-id') === id) ?? fallback).focus();
 }
 
+function createStatisticsSection() {
+  const byId = (name) => document.getElementById('stats-' + name);
+  const source = byId('source');
+  const monthHeading = byId('month');
+  const previous = byId('prev');
+  const next = byId('next');
+  let month = currentMonth();
+
+  function currentMonth() {
+    return formatLocalDate().slice(0, 7);
+  }
+
+  function offsetMonth(distance) {
+    const [year, number] = month.split('-').map(Number);
+    const total = year * 12 + number - 1 + distance;
+    const nextYear = Math.floor(total / 12);
+    if (nextYear < 1 || nextYear > 9999) return null;
+    return String(nextYear).padStart(4, '0') + '-' + String(total % 12 + 1).padStart(2, '0');
+  }
+
+  function readExpenses(useCredit) {
+    if (useCredit) return creditSection.statisticsPurchases();
+    if (storageLoadFailed) return null;
+    return expenses.filter((expense) => !isIncome(expense)).map((expense) => ({
+      date: expense.date, cents: expense.cents, category: categoryForMovement(expense),
+    }));
+  }
+
+  function bucket(totals, name, cents) {
+    totals.set(name, (totals.get(name) ?? 0) + cents);
+  }
+
+  function calculate(records) {
+    const days = new Map();
+    const categories = new Map();
+    let total = 0;
+    for (const { date, cents, category } of records) {
+      if (!date.startsWith(month + '-')) continue;
+      total += cents;
+      bucket(days, date, cents);
+      bucket(categories, category || 'Sem categoria', cents);
+    }
+    const byDay = [...days].sort((a, b) => a[0].localeCompare(b[0]));
+    const byCategory = [...categories].sort(
+      (a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'pt-BR')
+    );
+    const peak = byDay.reduce((largest, day) => !largest || day[1] > largest[1] ? day : largest, null);
+    return { total, byDay, byCategory, peak };
+  }
+
+  function renderBars(list, rows, labelFor) {
+    const max = rows.reduce((largest, [, value]) => Math.max(largest, value), 0);
+    list.replaceChildren();
+    for (const [key, cents] of rows) {
+      const row = document.createElement('li');
+      const label = document.createElement('span');
+      const value = document.createElement('strong');
+      const track = document.createElement('span');
+      const bar = document.createElement('span');
+      label.textContent = labelFor(key);
+      value.textContent = formatCurrency(cents);
+      track.className = 'insights-track';
+      track.setAttribute('aria-hidden', 'true');
+      bar.style.setProperty('--insights-width', (100 * cents / max) + '%');
+      track.append(bar);
+      row.append(label, value, track);
+      list.append(row);
+    }
+  }
+
+  function renderStats() {
+    const useCredit = source.value === 'credit';
+    const records = readExpenses(useCredit);
+    monthHeading.textContent = monthFormatter.format(new Date(month + '-15T12:00:00'));
+    previous.disabled = !offsetMonth(-1);
+    next.disabled = !offsetMonth(1);
+    byId('note').textContent = useCredit
+      ? 'Valor total por data da compra, mesmo quando parcelada. Para ver parcelas por mês de fechamento, abra a fatura do cartão.'
+      : 'Só despesas registradas na tela inicial. Entradas e compras do cartão não entram neste total.';
+    byId('status').textContent = records === null
+      ? 'Não consegui carregar esses gastos neste navegador. O total não foi calculado.' : '';
+    byId('content').hidden = records === null;
+    if (records === null) return;
+
+    const { total, byDay, byCategory, peak } = calculate(records);
+    byId('total').textContent = formatCurrency(total);
+    byId('days').textContent = String(byDay.length);
+    byId('peak').textContent = peak ? formatCurrency(peak[1]) : '—';
+    byId('peak-date').textContent = peak ? 'Em ' + readableDate(peak[0]).slice(0, 5) : '';
+    byId('no-days').hidden = byDay.length > 0;
+    byId('no-categories').hidden = byCategory.length > 0;
+    renderBars(byId('by-day'), byDay, (day) => readableDate(day).slice(0, 5));
+    renderBars(byId('by-category'), byCategory, (category) => category);
+  }
+
+  function show(focus) {
+    renderStats();
+    if (focus) byId('title').focus();
+  }
+
+  function moveMonth(distance) {
+    month = distance === 0 ? currentMonth() : offsetMonth(distance) ?? month;
+    renderStats();
+  }
+
+  previous.addEventListener('click', () => moveMonth(-1));
+  next.addEventListener('click', () => moveMonth(1));
+  byId('current').addEventListener('click', () => moveMonth(0));
+  source.addEventListener('change', renderStats);
+  return { show };
+}
+
 const recordDetails = createRecordDetails();
 const creditSection = createCreditSection();
+const statisticsSection = createStatisticsSection();
 creditSection.setup();
 
 expenses = loadExpenses();

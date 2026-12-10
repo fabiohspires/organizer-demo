@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Organizer · Controle de gastos</title>
-    <link rel="stylesheet" href="./style.css?v=detalhes-1">
+    <link rel="stylesheet" href="./style.css?v=estatisticas-1">
   </head>
   <body>
     <main>
@@ -94,6 +94,16 @@
           <div id="credit-cards" class="credit-cards"></div>
           <p class="hint" id="credit-empty">Cadastre um cartão para acompanhar suas faturas e compras parceladas.</p>
         </section>
+
+        <a class="insights-link" href="#estatisticas">
+          <span class="insights-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+              <path d="M4 4v16h16M8 15v-3m5 3V8m5 7V5"/>
+            </svg>
+          </span>
+          <span><strong>Estatísticas</strong><small>Veja seus gastos por mês, dia e categoria</small></span>
+          <span class="record-chevron" aria-hidden="true">›</span>
+        </a>
 
         <p id="status" role="status"></p>
 
@@ -244,6 +254,55 @@
         </div>
       </section>
 
+      <section class="panel utility-panel insights-view" id="stats-panel" aria-labelledby="stats-title" hidden>
+        <a class="back-link" href="#inicio">← Voltar</a>
+        <div class="view-heading">
+          <p class="eyebrow">Gerenciamento</p>
+          <h1 id="stats-title" tabindex="-1">Estatísticas</h1>
+          <p class="hint">Entenda quando e com o que você gastou.</p>
+        </div>
+        <div class="insights-controls">
+          <div class="insights-month">
+            <button type="button" id="stats-prev" aria-label="Mês anterior">‹</button>
+            <h2 id="stats-month"></h2>
+            <button type="button" id="stats-next" aria-label="Mês seguinte">›</button>
+          </div>
+          <button class="insights-reset" type="button" id="stats-current">Mês atual</button>
+        </div>
+        <div class="insights-source">
+          <label for="stats-source">Quais gastos mostrar?</label>
+          <select id="stats-source" aria-describedby="stats-note">
+            <option value="account">Despesas da tela inicial</option>
+            <option value="credit">Compras no cartão</option>
+          </select>
+          <p class="hint" id="stats-note"></p>
+        </div>
+        <p id="stats-status" class="notice" role="status"></p>
+
+        <div id="stats-content">
+          <div class="insights-metrics" aria-live="polite">
+            <div class="insights-total"><span>Total gasto no mês</span><strong id="stats-total">R$ 0,00</strong></div>
+            <div><span>Dias com gastos</span><strong id="stats-days">0</strong></div>
+            <div><span>Maior gasto em um dia</span><strong id="stats-peak">—</strong><small id="stats-peak-date"></small></div>
+          </div>
+
+          <div class="insights-reports">
+            <section class="insights-report" aria-labelledby="stats-daily-title">
+              <h2 id="stats-daily-title">Gastos por dia</h2>
+              <p class="hint">Só aparecem os dias em que houve gastos.</p>
+              <p class="insights-empty hint" id="stats-no-days" hidden>Nenhum gasto neste mês.</p>
+              <ul class="insights-bars" id="stats-by-day"></ul>
+            </section>
+            <section class="insights-report" aria-labelledby="stats-category-title">
+              <h2 id="stats-category-title">Gastos por categoria</h2>
+              <p class="hint">Da maior para a menor despesa total.</p>
+              <p class="insights-empty hint" id="stats-no-categories" hidden>Nenhum gasto para agrupar.</p>
+              <ul class="insights-bars" id="stats-by-category"></ul>
+            </section>
+          </div>
+        </div>
+      </section>
+
     </main>
 
     <dialog class="record-dialog" id="record-dialog" aria-labelledby="record-title">
@@ -294,6 +353,6 @@
       </div>
     </dialog>
 
-    <script src="./script.js?v=detalhes-1"></script>
+    <script src="./script.js?v=estatisticas-1"></script>
   </body>
 </html>
