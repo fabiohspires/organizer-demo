@@ -227,3 +227,62 @@ ul { list-style: none; padding: 0; margin: 0; }
   font-size: clamp(1.6rem, 6vw, 2rem);
   letter-spacing: -0.05em;
 }
+
+/* Cartões e faturas */
+.credit-section { margin: 1rem 0; }
+.credit-section-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.4rem 0.8rem; margin-bottom: 0.55rem; }
+.credit-add { background: var(--surface); font-size: 0.84rem; }
+.credit-cards { display: grid; gap: 0.55rem; }
+.credit-tile {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, auto) auto;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.72rem;
+  border: 1px solid #d7d0f7;
+  border-radius: 15px;
+  text-decoration: none;
+  color: var(--ink);
+  background: linear-gradient(110deg, #f1edff, var(--surface) 65%);
+  box-shadow: var(--shadow);
+}
+.credit-tile:hover { border-color: var(--accent); }
+.credit-tile-icon { width: 40px; height: 40px; display: grid; place-items: center; color: var(--accent); background: var(--accent-soft); border-radius: 11px; }
+.credit-tile-icon svg { width: 24px; height: 24px; }
+.credit-tile strong, .credit-tile small { display: block; overflow-wrap: anywhere; }
+.credit-tile-identity strong { line-height: 1.2; }
+.credit-tile small, .credit-purchase-detail small { color: var(--muted); font-size: 0.76rem; }
+.credit-tile-amount { text-align: right; }
+.credit-tile-amount strong, .credit-purchase-value { color: var(--accent); font-variant-numeric: tabular-nums; }
+.credit-tile-arrow { color: var(--accent); font-size: 1.3rem; }
+.credit-invoice { margin-top: 0.8rem; padding: 0.75rem; border: 1px solid #d7d0f7; border-radius: 15px; background: #f6f4ff; }
+.credit-invoice-top { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0.45rem; align-items: center; text-align: center; }
+.credit-invoice-top h2 { text-transform: capitalize; overflow-wrap: anywhere; }
+.credit-invoice-top button { min-width: 44px; padding: 0; color: var(--accent); font-size: 1.4rem; }
+.credit-invoice-amount { margin: 0.6rem 0 0.2rem; }
+.credit-invoice-amount span { display: block; color: var(--muted); font-size: 0.84rem; }
+.credit-invoice-amount strong { color: var(--accent); font-size: clamp(1.35rem, 6vw, 2rem); overflow-wrap: anywhere; }
+.credit-current { margin-top: 0.5rem; font-size: 0.82rem; }
+.credit-actions { display: flex; flex-wrap: wrap; gap: 0.45rem; margin-top: 0.8rem; }
+.credit-purchase { padding: 0.75rem; border: 1px solid var(--border); border-radius: 13px; }
+.credit-purchase > label { margin-top: 0.65rem; }
+.credit-purchases { margin-top: 1rem; }
+.credit-purchases h2 { margin-bottom: 0.4rem; }
+.credit-purchase-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 0.35rem 0.65rem; align-items: center; padding: 0.4rem 0; border-top: 1px solid var(--border); }
+.credit-purchase-detail { min-width: 0; overflow-wrap: anywhere; }
+.credit-purchase-detail small { display: block; }
+.credit-purchase-value { max-width: 15ch; overflow-wrap: anywhere; text-align: right; }
+.credit-remove { font-size: 0.75rem; color: var(--expense); padding-inline: 0.4rem; }
+.credit-remove:hover { background: var(--expense-soft); }
+.credit-footnote { margin-top: 1rem; }
+@media (max-width: 390px) {
+  .credit-tile { grid-template-columns: auto minmax(0, 1fr) auto; gap: 0.45rem; }
+  .credit-tile-icon { grid-row: span 2; }
+  .credit-tile-amount { grid-column: 2; text-align: left; }
+  .credit-tile-arrow { grid-column: 3; grid-row: 1 / span 2; }
+  .credit-purchase-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .credit-purchase-row .credit-remove { grid-column: 2; justify-self: end; }
+}
+.credit-tile-starter { grid-template-columns: auto minmax(0, 1fr) auto; }
+.credit-tile-starter .credit-tile-icon, .credit-tile-starter .credit-tile-arrow { grid-row: 1; }
+#credit-empty { margin-top: 0.35rem; }

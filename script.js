@@ -47,6 +47,7 @@ const accountMenu = document.getElementById('account-menu');
 const dashboardView = document.getElementById('dashboard-view');
 const profilePanel = document.getElementById('profile-panel');
 const settingsPanel = document.getElementById('settings-panel');
+const creditPanel = document.getElementById('credit-panel');
 const categoryForm = document.getElementById('category-form');
 const newCategoryType = document.getElementById('new-category-type');
 const newCategoryName = document.getElementById('new-category-name');
@@ -289,11 +290,20 @@ function renderPage({ focus = false } = {}) {
   const currentPage = window.location.hash.slice(1);
   const showingProfile = currentPage === 'perfil';
   const showingSettings = currentPage === 'configuracoes';
+  const showingCredit = currentPage === 'cartoes' || currentPage.startsWith('cartao/');
 
   accountMenu.open = false;
-  dashboardView.hidden = showingProfile || showingSettings;
+  dashboardView.hidden = showingProfile || showingSettings || showingCredit;
   profilePanel.hidden = !showingProfile;
   settingsPanel.hidden = !showingSettings;
+  creditPanel.hidden = !showingCredit;
+
+  if (showingCredit) {
+    creditSection.renderPage(currentPage, focus);
+    return;
+  }
+
+  creditSection.renderDashboard();
 
   if (showingProfile) {
     if (focus) document.getElementById('profile-title').focus();
@@ -620,6 +630,403 @@ function handleExpenseSubmit(event) {
   render();
   statusMessage.textContent = showingIncome ? 'Entrada registrada.' : 'Despesa registrada.';
 }
+
+function createCreditSection() {
+  const storageKey = STORAGE_KEY + '-cartoes-v1';
+  const byId = (name) => document.getElementById('credit-' + name);
+  const cardsList = byId('cards');
+  const cardForm = byId('card-form');
+  const purchaseForm = byId('purchase-form');
+  const title = byId('page-title');
+  const status = byId('status');
+  const purchaseCategory = byId('purchase-category');
+  const dateField = byId('date');
+  const addPurchase = byId('open-purchase');
+  let loadFailed = false;
+  let cards = load();
+  let cardId = null;
+  let editing = false;
+  let invoiceMonth = null;
+
+  function load() {
+    try {
+      const value = JSON.parse(localStorage.getItem(storageKey) ?? '[]');
+      if (!Array.isArray(value) || !value.every(validCard) ||
+          new Set(value.map((card) => card.id)).size !== value.length) {
+        throw new Error('Formato de cartões inválido');
+      }
+      return value;
+    } catch {
+      loadFailed = true;
+      return [];
+    }
+  }
+
+  function validCard(card) {
+    return Boolean(card && typeof card.id === 'string' && /^[a-z0-9-]+$/i.test(card.id) &&
+      typeof card.name === 'string' && card.name.trim() && card.name.length <= 40 &&
+      typeof card.lastFour === 'string' && /^(?:\d{4})?$/.test(card.lastFour) &&
+      Number.isInteger(card.closeDay) && card.closeDay >= 1 && card.closeDay <= 31 &&
+      Array.isArray(card.purchases) && card.purchases.every(validPurchase));
+  }
+
+  function validPurchase(purchase) {
+    return Boolean(purchase && typeof purchase.id === 'string' &&
+      typeof purchase.name === 'string' && purchase.name.trim() &&
+      Number.isSafeInteger(purchase.cents) && purchase.cents > 0 &&
+      validDate(purchase.date) && Number.isInteger(purchase.installments) &&
+      purchase.installments >= 1 && purchase.installments <= 60 &&
+      purchase.cents >= purchase.installments &&
+      validMonth(purchase.firstMonth) && monthAt(purchase.firstMonth, purchase.installments - 1));
+  }
+
+  function save(next) {
+    try {
+      if (loadFailed) throw new Error('Cartões não carregados');
+      localStorage.setItem(storageKey, JSON.stringify(next));
+    } catch {
+      status.textContent = 'Não foi possível salvar. Seus cartões e compras não foram alterados.';
+      return false;
+    }
+    cards = next;
+    renderDashboard();
+    return true;
+  }
+
+  function closingDay(month, day) {
+    const [year, number] = month.split('-').map(Number);
+    const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+    const length = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][number - 1];
+    return Math.min(day, length);
+  }
+
+  function validMonth(month) {
+    return typeof month === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(month) &&
+      Number(month.slice(0, 4)) > 0;
+  }
+
+  function validDate(date) {
+    if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+    const month = date.slice(0, 7);
+    const day = Number(date.slice(8));
+    return validMonth(month) && day >= 1 && day === closingDay(month, day);
+  }
+
+  function monthNumber(month) {
+    const [year, number] = month.split('-').map(Number);
+    return year * 12 + number - 1;
+  }
+
+  function monthAt(month, distance) {
+    const target = monthNumber(month) + distance;
+    const year = Math.floor(target / 12);
+    if (year < 1 || year > 9999) return null;
+    return String(year).padStart(4, '0') + '-' + String(target % 12 + 1).padStart(2, '0');
+  }
+
+  function firstInvoiceMonth(date, day) {
+    const month = date.slice(0, 7);
+    return Number(date.slice(8)) <= closingDay(month, day) ? month : monthAt(month, 1);
+  }
+
+  function currentInvoice(card) {
+    const today = formatLocalDate();
+    return firstInvoiceMonth(today, card.closeDay) ?? today.slice(0, 7);
+  }
+
+  function invoiceLines(card, month) {
+    return card.purchases.flatMap((purchase) => {
+      const index = monthNumber(month) - monthNumber(purchase.firstMonth);
+      if (index < 0 || index >= purchase.installments) return [];
+      // Distribuir os centavos restantes nas primeiras parcelas preserva o total.
+      const cents = Math.floor(purchase.cents / purchase.installments) +
+        Number(index < purchase.cents % purchase.installments);
+      return [{ purchase, index, cents }];
+    }).sort((a, b) => b.purchase.date.localeCompare(a.purchase.date));
+  }
+
+  function invoiceTotal(lines) {
+    return lines.reduce((total, line) => total + line.cents, 0);
+  }
+
+  function monthLabelFor(month) {
+    return monthFormatter.format(new Date(month + '-15T12:00:00'));
+  }
+
+  function node(tag, className, content) {
+    const element = document.createElement(tag);
+    element.className = className;
+    if (content !== undefined) element.textContent = content;
+    return element;
+  }
+
+  function cardIcon() {
+    const ns = 'http://www.w3.org/2000/svg';
+    const icon = document.createElementNS(ns, 'svg');
+    icon.setAttribute('viewBox', '0 0 24 24');
+    icon.setAttribute('aria-hidden', 'true');
+    icon.setAttribute('fill', 'none');
+    icon.setAttribute('stroke', 'currentColor');
+    icon.setAttribute('stroke-width', '1.6');
+    const frame = document.createElementNS(ns, 'rect');
+    for (const [key, value] of Object.entries({ x: 3, y: 5, width: 18, height: 14, rx: 3 })) {
+      frame.setAttribute(key, String(value));
+    }
+    const lines = document.createElementNS(ns, 'path');
+    lines.setAttribute('d', 'M3 10h18m-14 5h4');
+    icon.append(frame, lines);
+    return icon;
+  }
+
+  function renderDashboard() {
+    cardsList.replaceChildren();
+    const empty = byId('empty');
+    empty.hidden = cards.length > 0;
+    if (loadFailed) {
+      empty.textContent = 'Não consegui carregar seus cartões neste navegador. Nenhum dado foi apagado.';
+      return;
+    }
+    if (!cards.length) {
+      const starter = node('a', 'credit-tile credit-tile-starter');
+      starter.href = '#cartoes';
+      const icon = node('span', 'credit-tile-icon');
+      icon.append(cardIcon());
+      const identity = node('span', 'credit-tile-identity');
+      identity.append(node('strong', '', 'Cadastre seu primeiro cartão'));
+      const arrow = node('span', 'credit-tile-arrow', '›');
+      arrow.setAttribute('aria-hidden', 'true');
+      starter.append(icon, identity, arrow);
+      cardsList.append(starter);
+      return;
+    }
+    for (const card of cards) {
+      const month = currentInvoice(card);
+      const tile = node('a', 'credit-tile');
+      tile.href = '#cartao/' + card.id;
+      const icon = node('span', 'credit-tile-icon');
+      icon.append(cardIcon());
+      const identity = node('span', 'credit-tile-identity');
+      identity.append(node('strong', '', card.name), node('small', '',
+        card.lastFour ? 'Final •••• ' + card.lastFour : 'Fecha dia ' + card.closeDay));
+      const amount = node('span', 'credit-tile-amount');
+      amount.append(node('small', '', 'Fatura de ' + monthLabelFor(month)),
+        node('strong', '', formatCurrency(invoiceTotal(invoiceLines(card, month)))));
+      const arrow = node('span', 'credit-tile-arrow', '›');
+      arrow.setAttribute('aria-hidden', 'true');
+      tile.append(icon, identity, amount, arrow);
+      cardsList.append(tile);
+    }
+  }
+
+  function cardInView() {
+    return cards.find((card) => card.id === cardId);
+  }
+
+  function hidePurchaseForm() {
+    purchaseForm.hidden = true;
+    addPurchase.setAttribute('aria-expanded', 'false');
+  }
+
+  function renderPage(page, focus) {
+    cardId = page.startsWith('cartao/') ? page.slice('cartao/'.length) : null;
+    const card = cardInView();
+    editing = false;
+    invoiceMonth = card ? currentInvoice(card) : null;
+    hidePurchaseForm();
+    status.textContent = loadFailed
+      ? 'Não consegui carregar seus cartões. Nenhuma alteração será salva.' : '';
+    if (card) {
+      showDetails(card);
+    } else {
+      showCardForm(null);
+      if (cardId && !loadFailed) status.textContent = 'Cartão não encontrado. Volte ou cadastre outro.';
+    }
+    if (focus) title.focus();
+  }
+
+  function showCardForm(card) {
+    editing = Boolean(card);
+    hidePurchaseForm();
+    byId('details').hidden = true;
+    cardForm.hidden = false;
+    title.textContent = card ? 'Editar cartão' : 'Novo cartão';
+    byId('name').value = card?.name ?? '';
+    byId('last-four').value = card?.lastFour ?? '';
+    byId('close-day').value = card?.closeDay ?? '';
+    byId('close-hint').textContent = card
+      ? 'Mudar o fechamento afeta só compras novas. Informe apenas os últimos 4 dígitos.'
+      : 'Informe só os últimos 4 dígitos. Não digite o número completo.';
+  }
+
+  function showDetails(card) {
+    editing = false;
+    cardForm.hidden = true;
+    byId('details').hidden = false;
+    title.textContent = card.name;
+    byId('card-meta').textContent = (card.lastFour ? 'Final •••• ' + card.lastFour + ' · ' : '') +
+      'Dia de fechamento cadastrado: ' + card.closeDay;
+    renderInvoice(card);
+  }
+
+  function renderInvoice(card) {
+    const lines = invoiceLines(card, invoiceMonth);
+    const list = byId('purchases-list');
+    byId('invoice-month').textContent = monthLabelFor(invoiceMonth);
+    byId('invoice-total').textContent = formatCurrency(invoiceTotal(lines));
+    byId('invoice-close').textContent = 'Fechamento previsto pelo cadastro atual: ' +
+      String(closingDay(invoiceMonth, card.closeDay)).padStart(2, '0') + '/' +
+      invoiceMonth.slice(5) + '/' + invoiceMonth.slice(0, 4);
+    byId('current').hidden = invoiceMonth === currentInvoice(card);
+    byId('prev').disabled = !monthAt(invoiceMonth, -1);
+    byId('next').disabled = !monthAt(invoiceMonth, 1);
+    byId('purchases-empty').hidden = lines.length > 0;
+    list.replaceChildren();
+    for (const { purchase, cents, index } of lines) {
+      const category = categoryForMovement({ ...purchase, type: 'expense' });
+      const description = purchase.usesCategoryName ? category || purchase.name : purchase.name;
+      const meta = [purchase.date.split('-').reverse().join('/'), category,
+        purchase.installments > 1 ? 'Parcela ' + (index + 1) + '/' + purchase.installments : 'À vista'].filter(Boolean);
+      const row = node('li', 'credit-purchase-row');
+      const detail = node('div', 'credit-purchase-detail');
+      detail.append(node('strong', '', description), node('small', '', meta.join(' · ')));
+      const remove = node('button', 'credit-remove', 'Excluir');
+      remove.type = 'button';
+      remove.setAttribute('aria-label', 'Excluir compra: ' + description);
+      remove.addEventListener('click', () => {
+        if (!confirm('Excluir a compra “' + description + '” de todas as faturas?')) return;
+        const updated = { ...card, purchases: card.purchases.filter((item) => item.id !== purchase.id) };
+        if (save(cards.map((item) => item.id === card.id ? updated : item))) {
+          renderInvoice(updated);
+          status.textContent = 'Compra excluída de todas as faturas.';
+          addPurchase.focus();
+        }
+      });
+      row.append(detail, node('strong', 'credit-purchase-value', formatCurrency(cents)), remove);
+      list.append(row);
+    }
+  }
+
+  function saveCard(event) {
+    event.preventDefault();
+    const name = byId('name').value.trim().replace(/\s+/g, ' ');
+    const lastFour = byId('last-four').value.trim();
+    const closeDay = Number(byId('close-day').value);
+    const previous = editing ? cardInView() : null;
+    const card = { id: previous?.id ?? createId(), name, lastFour, closeDay, purchases: previous?.purchases ?? [] };
+    if (!validCard(card)) {
+      status.textContent = 'Informe um nome, um dia de fechamento de 1 a 31 e, se quiser, só os quatro últimos dígitos.';
+      return;
+    }
+    const next = previous ? cards.map((item) => item.id === card.id ? card : item) : [...cards, card];
+    if (!save(next)) return;
+    if (previous) {
+      showDetails(card);
+      status.textContent = 'Cartão atualizado.';
+      title.focus();
+    } else {
+      goToPage('cartao/' + card.id);
+    }
+  }
+
+  function openPurchaseForm() {
+    if (!purchaseForm.hidden) {
+      byId('purchase-name').focus();
+      return;
+    }
+    status.textContent = '';
+    purchaseForm.reset();
+    dateField.value = formatLocalDate();
+    purchaseCategory.replaceChildren();
+    const placeholder = node('option', '', 'Selecione uma categoria');
+    placeholder.value = '';
+    purchaseCategory.append(placeholder);
+    for (const category of categoriesFor('expense')) {
+      const option = node('option', '', category.name);
+      option.value = category.id;
+      purchaseCategory.append(option);
+    }
+    purchaseCategory.value = '';
+    purchaseForm.hidden = false;
+    addPurchase.setAttribute('aria-expanded', 'true');
+    byId('purchase-name').focus();
+  }
+
+  function savePurchase(event) {
+    event.preventDefault();
+    const card = cardInView();
+    if (!card) return;
+    const manual = byId('purchase-name').value.trim();
+    const category = categoriesFor('expense').find((item) => item.id === purchaseCategory.value);
+    const name = manual || category?.name;
+    const cents = parseAmountInCents(byId('amount').value);
+    const date = dateField.value;
+    const installments = Number(byId('installments').value);
+    const firstMonth = validDate(date) ? firstInvoiceMonth(date, card.closeDay) : null;
+    if (!name) {
+      status.textContent = 'Informe um nome ou escolha uma categoria.';
+      byId('purchase-name').focus();
+      return;
+    }
+    const purchase = { id: createId(), name, cents, date, installments, firstMonth,
+      category: category?.name ?? null, categoryId: category?.id ?? null, usesCategoryName: !manual };
+    if (!validPurchase(purchase)) {
+      status.textContent = 'Confira o valor, a data e as parcelas (1 a 60, com pelo menos R$ 0,01 por parcela).';
+      return;
+    }
+    const updated = { ...card, purchases: [...card.purchases, purchase] };
+    if (!save(cards.map((item) => item.id === card.id ? updated : item))) return;
+    invoiceMonth = firstMonth;
+    hidePurchaseForm();
+    renderInvoice(updated);
+    status.textContent = 'Compra salva. Primeira fatura: ' + monthLabelFor(firstMonth) + '.';
+    addPurchase.focus();
+  }
+
+  function changeInvoice(distance) {
+    const card = cardInView();
+    if (!card) return;
+    invoiceMonth = (distance === 0 ? currentInvoice(card) : monthAt(invoiceMonth, distance)) ?? invoiceMonth;
+    renderInvoice(card);
+    if (distance === 0) byId('prev').focus();
+  }
+
+  function setup() {
+    cardForm.addEventListener('submit', saveCard);
+    purchaseForm.addEventListener('submit', savePurchase);
+    addPurchase.addEventListener('click', openPurchaseForm);
+    byId('purchase-cancel').addEventListener('click', () => {
+      hidePurchaseForm();
+      status.textContent = '';
+      addPurchase.focus();
+    });
+    byId('edit-card').addEventListener('click', () => {
+      const card = cardInView();
+      if (card) {
+        status.textContent = '';
+        showCardForm(card);
+        byId('name').focus();
+      }
+    });
+    byId('card-cancel').addEventListener('click', () => {
+      status.textContent = '';
+      const card = cardInView();
+      if (editing && card) {
+        showDetails(card);
+        byId('edit-card').focus();
+      } else {
+        goToPage('inicio');
+      }
+    });
+    byId('prev').addEventListener('click', () => changeInvoice(-1));
+    byId('next').addEventListener('click', () => changeInvoice(1));
+    byId('current').addEventListener('click', () => changeInvoice(0));
+  }
+
+  return { setup, renderPage, renderDashboard };
+}
+
+const creditSection = createCreditSection();
+creditSection.setup();
 
 expenses = loadExpenses();
 dateInput.value = formatLocalDate();

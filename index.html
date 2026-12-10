@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Organizer · Controle de gastos</title>
-    <link rel="stylesheet" href="./style.css?v=categorias-1">
+    <link rel="stylesheet" href="./style.css?v=cartoes-1">
   </head>
   <body>
     <main>
@@ -86,6 +86,15 @@
           </form>
         </section>
 
+        <section class="credit-section" aria-labelledby="credit-title">
+          <div class="credit-section-heading">
+            <div><p class="eyebrow">Crédito</p><h2 id="credit-title">Cartões de crédito</h2></div>
+            <a class="back-link credit-add" href="#cartoes">+ Novo cartão</a>
+          </div>
+          <div id="credit-cards" class="credit-cards"></div>
+          <p class="hint" id="credit-empty">Cadastre um cartão para acompanhar suas faturas e compras parceladas.</p>
+        </section>
+
         <p id="status" role="status"></p>
 
         <section class="panel" aria-labelledby="list-title">
@@ -158,8 +167,85 @@
         </div>
       </section>
 
+      <section class="panel utility-panel" id="credit-panel" aria-labelledby="credit-page-title" hidden>
+        <a class="back-link" href="#inicio" id="credit-back">← Voltar</a>
+        <div class="view-heading">
+          <p class="eyebrow">Cartão de crédito</p>
+          <h1 id="credit-page-title" tabindex="-1">Novo cartão</h1>
+        </div>
+        <p id="credit-status" class="notice" role="status"></p>
+
+        <form id="credit-card-form" hidden>
+          <label for="credit-name">Nome do cartão</label>
+          <input id="credit-name" maxlength="40" required placeholder="Ex.: Cartão principal">
+          <div class="grid">
+            <div>
+              <label for="credit-last-four">Últimos 4 dígitos (opcional)</label>
+              <input id="credit-last-four" inputmode="numeric" pattern="[0-9]{4}" autocomplete="off" placeholder="Ex.: 1234">
+            </div>
+            <div>
+              <label for="credit-close-day">Dia do fechamento</label>
+              <input id="credit-close-day" type="number" min="1" max="31" step="1" required placeholder="Ex.: 20">
+            </div>
+          </div>
+          <p class="hint" id="credit-close-hint">Informe só os últimos 4 dígitos. Não digite o número completo.</p>
+          <div class="credit-actions">
+            <button class="secondary-button" type="submit">Salvar cartão</button>
+            <button type="button" id="credit-card-cancel">Cancelar</button>
+          </div>
+        </form>
+
+        <div id="credit-details" hidden>
+          <p class="hint" id="credit-card-meta"></p>
+          <section class="credit-invoice" aria-labelledby="credit-invoice-month">
+            <div class="credit-invoice-top">
+              <button type="button" id="credit-prev" aria-label="Fatura do mês anterior">‹</button>
+              <h2 id="credit-invoice-month"></h2>
+              <button type="button" id="credit-next" aria-label="Fatura do mês seguinte">›</button>
+            </div>
+            <div class="credit-invoice-amount" aria-live="polite">
+              <span>Total da fatura</span>
+              <strong id="credit-invoice-total">R$ 0,00</strong>
+            </div>
+            <p class="hint" id="credit-invoice-close"></p>
+            <button type="button" class="credit-current" id="credit-current">Ver fatura atual</button>
+          </section>
+
+          <div class="credit-actions">
+            <button type="button" class="secondary-button" id="credit-open-purchase" aria-controls="credit-purchase-form" aria-expanded="false">+ Adicionar gasto</button>
+            <button type="button" id="credit-edit-card">Editar cartão</button>
+          </div>
+          <form class="credit-purchase" id="credit-purchase-form" hidden>
+            <h2>Nova compra</h2>
+            <label for="credit-purchase-name">Nome da despesa</label>
+            <input id="credit-purchase-name" maxlength="80" placeholder="Ex.: Compras do mês">
+            <label for="credit-purchase-category">Categoria</label>
+            <select id="credit-purchase-category"></select>
+            <p class="hint">Informe um nome ou escolha uma categoria.</p>
+            <div class="grid">
+              <div><label for="credit-amount">Valor total (R$)</label><input id="credit-amount" inputmode="decimal" maxlength="13" required placeholder="0,00"></div>
+              <div><label for="credit-date">Dia da compra</label><input type="date" id="credit-date" required min="0001-01-01" max="9999-12-31"></div>
+            </div>
+            <label for="credit-installments">Número de parcelas</label>
+            <input id="credit-installments" type="number" min="1" max="60" step="1" value="1" required>
+            <p class="hint">Use 1 para compra à vista. Informe o valor total, não o valor da parcela.</p>
+            <div class="credit-actions">
+              <button class="secondary-button" type="submit">Salvar compra</button>
+              <button type="button" id="credit-purchase-cancel">Cancelar</button>
+            </div>
+          </form>
+
+          <section class="credit-purchases" aria-labelledby="credit-purchases-title">
+            <h2 id="credit-purchases-title">Gastos desta fatura</h2>
+            <p class="hint" id="credit-purchases-empty">Nenhum gasto nesta fatura.</p>
+            <ul id="credit-purchases-list"></ul>
+          </section>
+          <p class="hint credit-footnote">Compras feitas até o dia do fechamento entram naquela fatura. Depois do fechamento, entram na próxima. As faturas não alteram o saldo da tela inicial.</p>
+        </div>
+      </section>
+
     </main>
 
-    <script src="./script.js?v=categorias-1"></script>
+    <script src="./script.js?v=cartoes-1"></script>
   </body>
 </html>
