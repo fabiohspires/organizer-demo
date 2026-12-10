@@ -143,7 +143,6 @@ form { margin-top: 0.8rem; }
 .profile-card { margin-top: 0.85rem; padding: 0.8rem; border: 1px solid var(--border); border-radius: 13px; }
 .profile-avatar { width: 42px; height: 42px; }
 .settings-section { margin-top: 0.95rem; padding-top: 0.85rem; border-top: 1px solid var(--border); }
-.settings-actions { margin: 0.55rem 0 0; }
 .category-groups { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; margin-top: 0.85rem; }
 .pills { display: flex; flex-wrap: wrap; gap: 0.25rem; margin-top: 0.35rem; }
 .pills li { padding: 0.18rem 0.45rem; border-radius: 8px; background: var(--accent-soft); color: var(--accent); font-size: 0.75rem; overflow-wrap: anywhere; }

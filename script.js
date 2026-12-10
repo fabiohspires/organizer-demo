@@ -148,11 +148,7 @@ function renderPage({ focus = false } = {}) {
     return;
   }
 
-  if (currentPage === 'nova-entrada' || currentPage === 'nova-despesa') {
-    openMovementForm(currentPage === 'nova-entrada' ? 'income' : 'expense');
-    // O endereço volta ao início, mas mantém o formulário aberto.
-    window.history.replaceState(null, '', '#inicio');
-  } else if (focus) {
+  if (focus) {
     accountMenu.querySelector('summary').focus();
   }
 }
@@ -169,8 +165,6 @@ function goToPage(page) {
 function setupMenu() {
   document.getElementById('open-profile').addEventListener('click', () => goToPage('perfil'));
   document.getElementById('open-settings').addEventListener('click', () => goToPage('configuracoes'));
-  document.getElementById('settings-add-income').addEventListener('click', () => goToPage('nova-entrada'));
-  document.getElementById('settings-add-expense').addEventListener('click', () => goToPage('nova-despesa'));
   categoryForm.addEventListener('submit', saveCustomCategory);
   window.addEventListener('hashchange', () => renderPage({ focus: true }));
 
