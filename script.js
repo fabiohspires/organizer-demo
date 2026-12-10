@@ -95,11 +95,11 @@ function openMovementForm(type) {
   movementTitle.textContent = showingIncome ? 'Nova entrada' : 'Nova despesa';
   descriptionLabel.textContent = showingIncome ? 'Nome da entrada (opcional)' : 'Nome da despesa';
   descriptionInput.placeholder = showingIncome ? 'Se deixar em branco, usamos a categoria' : 'Ex.: Conta de luz';
-  descriptionInput.required = !showingIncome;
+  categoryInput.required = showingIncome;
   submitButton.textContent = showingIncome ? 'Salvar entrada' : 'Salvar despesa';
   categoryExamples.textContent = showingIncome
     ? 'Exemplos: salário, renda extra ou reembolso.'
-    : 'Exemplos: aluguel de casa, fatura de água, conta de luz ou internet.';
+    : 'Preencha o nome ou escolha uma categoria. Se usar os dois, o nome tem preferência.';
   renderCategoryOptions(showingIncome ? INCOME_CATEGORIES : EXPENSE_CATEGORIES);
   statusMessage.textContent = '';
   (showingIncome ? categoryInput : descriptionInput).focus();
@@ -267,11 +267,11 @@ function handleExpenseSubmit(event) {
 
   const category = categoryInput.value;
   const showingIncome = movementType === 'income';
-  const description = descriptionInput.value.trim() || (showingIncome ? category : '');
+  const description = descriptionInput.value.trim() || category;
   const amountInCents = parseAmountInCents(amountInput.value);
 
   if (!showingIncome && !description) {
-    statusMessage.textContent = 'Digite uma descrição.';
+    statusMessage.textContent = 'Informe o nome da despesa ou escolha uma categoria.';
     descriptionInput.focus();
     return;
   }
@@ -282,10 +282,8 @@ function handleExpenseSubmit(event) {
     return;
   }
 
-  if (!category) {
-    statusMessage.textContent = showingIncome
-      ? 'Selecione a categoria da entrada.'
-      : 'Selecione a categoria da despesa.';
+  if (showingIncome && !category) {
+    statusMessage.textContent = 'Selecione a categoria da entrada.';
     categoryInput.focus();
     return;
   }
@@ -300,7 +298,7 @@ function handleExpenseSubmit(event) {
     cents: amountInCents,
     date: dateInput.value,
     type: movementType,
-    category,
+    category: category || null,
   };
 
   if (!saveExpenses([newExpense, ...expenses])) {
