@@ -294,13 +294,20 @@ function renderPage({ focus = false } = {}) {
   const showingSettings = currentPage === 'configuracoes';
   const showingCredit = currentPage === 'cartoes' || currentPage.startsWith('cartao/');
   const showingStats = currentPage === 'estatisticas';
+  const showingRecurring = currentPage === 'contas-recorrentes';
 
   accountMenu.open = false;
-  dashboardView.hidden = showingProfile || showingSettings || showingCredit || showingStats;
+  dashboardView.hidden = showingProfile || showingSettings || showingCredit || showingStats || showingRecurring;
   profilePanel.hidden = !showingProfile;
   settingsPanel.hidden = !showingSettings;
   creditPanel.hidden = !showingCredit;
   statsPanel.hidden = !showingStats;
+  recurringSection.panel.hidden = !showingRecurring;
+
+  if (showingRecurring) {
+    recurringSection.show(focus);
+    return;
+  }
 
   if (showingStats) {
     statisticsSection.show(focus);
@@ -1531,6 +1538,199 @@ function createStatisticsSection() {
   return { show };
 }
 
+function createRecurringSection() {
+  const key = STORAGE_KEY + '-recorrencias-v1';
+  const el = (name) => document.getElementById('recurring-' + name);
+  const panel = el('panel');
+  const form = el('form');
+  const categorySelect = el('category');
+  const list = el('list');
+  const monthSelect = el('month');
+  const status = el('status');
+  const open = el('open');
+  let failed = false;
+  let bills = readBills();
+
+  function readBills() {
+    try {
+      const data = JSON.parse(localStorage.getItem(key) ?? '[]');
+      if (!Array.isArray(data) || !data.every(validBill) ||
+          new Set(data.map((bill) => bill.id)).size !== data.length) throw new Error('Contas recorrentes inválidas');
+      return data;
+    } catch {
+      failed = true;
+      return [];
+    }
+  }
+
+  function validBill(bill) {
+    return bill && typeof bill.id === 'string' && typeof bill.name === 'string' && Boolean(bill.name.trim()) &&
+      bill.name.length <= 80 && Number.isSafeInteger(bill.cents) && bill.cents > 0 &&
+      Number.isInteger(bill.day) && bill.day >= 1 && bill.day <= 31 &&
+      typeof bill.startMonth === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(bill.startMonth);
+  }
+
+  function persist(next) {
+    if (failed) return false;
+    try {
+      localStorage.setItem(key, JSON.stringify(next));
+      bills = next;
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  function node(tag, value, cls) {
+    const element = document.createElement(tag);
+    if (value !== undefined) element.textContent = value;
+    if (cls) element.className = cls;
+    return element;
+  }
+
+  function option(value, label) {
+    const item = node('option', label);
+    item.value = value;
+    return item;
+  }
+
+  function button(label, onclick, cls) {
+    const item = node('button', label, cls);
+    item.type = 'button';
+    item.addEventListener('click', onclick);
+    return item;
+  }
+
+  function monthOptions() {
+    const selected = monthSelect.value;
+    const [year, month] = formatLocalDate().split('-').map(Number);
+    const dates = [new Date(year, month - 1, 1), new Date(year, month, 1)];
+    const options = dates.map((date) => option(formatLocalDate(date).slice(0, 7), monthFormatter.format(date)));
+    monthSelect.replaceChildren(...options);
+    monthSelect.value = options.some((item) => item.value === selected) ? selected : options[0].value;
+  }
+
+  function dueDate(month, day) {
+    const [year, index] = month.split('-').map(Number);
+    return month + '-' + String(Math.min(day, new Date(year, index, 0).getDate())).padStart(2, '0');
+  }
+
+  function matchPayment(entries, bill, month) {
+    return entries.find((item) => item.recurrenceId === bill.id && item.recurrenceMonth === month);
+  }
+
+  function pay(bill, month) {
+    const today = formatLocalDate();
+    const latest = loadExpenses();
+    if (storageLoadFailed) {
+      status.textContent = 'Não foi possível carregar seus lançamentos. Nenhum pagamento foi registrado.';
+      return;
+    }
+    if (matchPayment(latest, bill, month)) {
+      expenses = latest;
+      render();
+      draw();
+      status.textContent = 'O pagamento deste mês já foi registrado.';
+      return;
+    }
+    const choice = categoryForMovement({ ...bill, type: 'expense' });
+    const entry = {
+      id: createId(), type: 'expense', desc: bill.name, cents: bill.cents, date: today,
+      category: choice || null, categoryId: bill.categoryId, usesCategoryName: false,
+      recurrenceId: bill.id, recurrenceMonth: month,
+    };
+    if (!saveExpenses([entry, ...latest])) {
+      status.textContent = 'Não foi possível registrar o pagamento.';
+      return;
+    }
+    render();
+    draw();
+    status.textContent = 'Pagamento registrado no histórico em ' + readableDate(today) + '.';
+    monthSelect.focus();
+  }
+
+  function stop(bill) {
+    if (!confirm('Parar de prever “' + bill.name + '”? Os pagamentos já lançados não serão apagados.')) return;
+    if (!persist(bills.filter((item) => item.id !== bill.id))) {
+      status.textContent = 'Não foi possível remover a conta recorrente.';
+      return;
+    }
+    draw();
+    status.textContent = 'Previsão removida. Os pagamentos no histórico foram mantidos.';
+    monthSelect.focus();
+  }
+
+  function draw() {
+    list.replaceChildren();
+    const month = monthSelect.value;
+    const visible = bills.filter((bill) => bill.startMonth <= month)
+      .sort((a, b) => a.day - b.day || a.name.localeCompare(b.name, 'pt-BR'));
+    let pending = 0;
+    for (const bill of visible) {
+      const paid = matchPayment(expenses, bill, month);
+      if (!paid) pending += bill.cents;
+      const row = node('li', undefined, 'recurring-row');
+      const caption = paid ? 'Paga em ' + readableDate(paid.date) : 'Prevista para ' + readableDate(dueDate(month, bill.day));
+      const actions = node('div', undefined, 'recurring-actions');
+      if (!paid && !storageLoadFailed) actions.append(button('Confirmar pagamento', () => pay(bill, month), 'secondary-button'));
+      actions.append(button('Parar recorrência', () => stop(bill), 'recurring-stop'));
+      row.append(node('strong', bill.name + ' · ' + formatCurrency(paid ? paid.cents : bill.cents)), node('p', caption, 'hint'), actions);
+      list.append(row);
+    }
+    el('total').textContent = failed || storageLoadFailed ? '' : 'Total previsto a pagar: ' + formatCurrency(pending);
+    if (!visible.length && !failed) list.append(node('li', 'Nenhuma conta recorrente neste mês.', 'hint'));
+  }
+
+  function toggleForm(show) {
+    form.hidden = !show;
+    open.setAttribute('aria-expanded', String(show));
+    if (show) {
+      categorySelect.replaceChildren(option('', 'Sem categoria'), ...categoriesFor('expense').map((item) => option(item.id, item.name)));
+      categorySelect.value = '';
+      el('name').focus();
+    } else {
+      open.focus();
+    }
+  }
+
+  open.addEventListener('click', () => toggleForm(form.hidden));
+  el('cancel').addEventListener('click', () => toggleForm(false));
+  monthSelect.addEventListener('change', draw);
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const category = categoriesFor('expense').find((item) => item.id === categorySelect.value);
+    const bill = {
+      id: createId(), name: el('name').value.trim(), cents: parseAmountInCents(el('amount').value),
+      day: Number(el('day').value), startMonth: formatLocalDate().slice(0, 7),
+      category: category?.name ?? null, categoryId: category?.id ?? null,
+    };
+    if (!validBill(bill)) {
+      status.textContent = 'Informe nome, valor positivo e dia entre 1 e 31.';
+      return;
+    }
+    if (!persist([...bills, bill])) {
+      status.textContent = 'Não foi possível salvar a conta mensal.';
+      return;
+    }
+    form.reset();
+    toggleForm(false);
+    draw();
+    status.textContent = 'Conta cadastrada. Ela ainda não foi registrada como despesa.';
+  });
+
+  function show(focus) {
+    monthOptions();
+    draw();
+    status.textContent = failed || storageLoadFailed
+      ? 'Não foi possível carregar todos os dados. Nenhum pagamento será alterado.' : '';
+    if (focus) el('title').focus();
+  }
+
+  return { panel, show };
+}
+
+
+const recurringSection = createRecurringSection();
 const recordDetails = createRecordDetails();
 const creditSection = createCreditSection();
 const statisticsSection = createStatisticsSection();

@@ -397,3 +397,13 @@ ul { list-style: none; padding: 0; margin: 0; }
 #credit-invoice-payment[data-state="review"], #credit-invoice-payment[data-state="overdue"],
 .credit-tile small.credit-payment-review, .credit-tile small.credit-payment-overdue { color: var(--expense); }
 #credit-close-hint { margin-top: 0.4rem; }
+
+/* Contas recorrentes */
+.recurring-icon { font-size: 1.4rem; }
+.recurring-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.6rem; }
+.recurring-month { margin-top: 1rem; }
+#recurring-total { margin: 0.65rem 0; font-weight: 700; }
+.recurring-list { display: grid; gap: 0.45rem; }
+.recurring-row { padding: 0.6rem; border: 1px solid var(--border); border-radius: 10px; overflow-wrap: anywhere; }
+.recurring-row button { font-size: 0.8rem; }
+.recurring-stop { color: var(--expense); }

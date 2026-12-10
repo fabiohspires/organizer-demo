@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Organizer · Controle de gastos</title>
-    <link rel="stylesheet" href="./style.css?v=faturas-pagas-1">
+    <link rel="stylesheet" href="./style.css?v=contas-recorrentes-1">
   </head>
   <body>
     <main>
@@ -102,6 +102,12 @@
             </svg>
           </span>
           <span><strong>Estatísticas</strong><small>Veja seus gastos por mês, dia e categoria</small></span>
+          <span class="record-chevron" aria-hidden="true">›</span>
+        </a>
+
+        <a class="insights-link" href="#contas-recorrentes">
+          <span class="insights-icon recurring-icon" aria-hidden="true">↻</span>
+          <span><strong>Contas recorrentes</strong><small>Preveja aluguel, internet e assinaturas</small></span>
           <span class="record-chevron" aria-hidden="true">›</span>
         </a>
 
@@ -312,6 +318,30 @@
         </div>
       </section>
 
+      <section class="panel utility-panel" id="recurring-panel" aria-labelledby="recurring-title" hidden>
+        <a class="back-link" href="#inicio">← Voltar</a>
+        <div class="view-heading">
+          <p class="eyebrow">Planejamento</p>
+          <h1 id="recurring-title" tabindex="-1">Contas recorrentes</h1>
+          <p class="hint">Cadastre uma vez. A conta só vira despesa quando você confirma o pagamento; a data do lançamento será hoje.</p>
+        </div>
+        <button type="button" class="secondary-button" id="recurring-open" aria-expanded="false" aria-controls="recurring-form">+ Nova conta mensal</button>
+        <form id="recurring-form" hidden>
+          <label for="recurring-name">Nome da conta</label>
+          <input id="recurring-name" required maxlength="80" placeholder="Ex.: Internet">
+          <div class="grid">
+            <div><label for="recurring-amount">Valor previsto (R$)</label><input id="recurring-amount" required inputmode="decimal" placeholder="0,00" maxlength="13"></div>
+            <div><label for="recurring-day">Dia do vencimento</label><input id="recurring-day" required type="number" min="1" max="31" step="1"></div>
+          </div>
+          <label for="recurring-category">Categoria (opcional)</label><select id="recurring-category"></select>
+          <div class="recurring-actions"><button class="secondary-button" type="submit">Salvar conta mensal</button><button type="button" id="recurring-cancel">Cancelar</button></div>
+        </form>
+        <p id="recurring-status" class="notice" role="status"></p>
+        <div class="recurring-month"><label for="recurring-month">Mês de vencimento</label><select id="recurring-month"></select></div>
+        <p id="recurring-total" aria-live="polite"></p>
+        <ul id="recurring-list" class="recurring-list"></ul>
+      </section>
+
     </main>
 
     <dialog class="record-dialog" id="record-dialog" aria-labelledby="record-title">
@@ -362,6 +392,6 @@
       </div>
     </dialog>
 
-    <script src="./script.js?v=faturas-pagas-1"></script>
+    <script src="./script.js?v=contas-recorrentes-1"></script>
   </body>
 </html>
