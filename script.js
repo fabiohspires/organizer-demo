@@ -44,6 +44,7 @@ const balanceTotal = document.getElementById('balance-total');
 
 
 const accountMenu = document.getElementById('account-menu');
+const dashboardView = document.getElementById('dashboard-view');
 const profilePanel = document.getElementById('profile-panel');
 const settingsPanel = document.getElementById('settings-panel');
 const categoryForm = document.getElementById('category-form');
@@ -126,36 +127,52 @@ function saveCustomCategory(event) {
   categoryStatus.textContent = 'Categoria cadastrada: ' + name + '.';
 }
 
-function showUtilityPanel(panel, titleId) {
+function renderPage({ focus = false } = {}) {
+  const currentPage = window.location.hash.slice(1);
+  const showingProfile = currentPage === 'perfil';
+  const showingSettings = currentPage === 'configuracoes';
+
   accountMenu.open = false;
-  profilePanel.hidden = panel !== profilePanel;
-  settingsPanel.hidden = panel !== settingsPanel;
-  document.getElementById(titleId).focus();
+  dashboardView.hidden = showingProfile || showingSettings;
+  profilePanel.hidden = !showingProfile;
+  settingsPanel.hidden = !showingSettings;
+
+  if (showingProfile) {
+    if (focus) document.getElementById('profile-title').focus();
+    return;
+  }
+
+  if (showingSettings) {
+    renderCustomCategories();
+    if (focus) document.getElementById('settings-title').focus();
+    return;
+  }
+
+  if (currentPage === 'nova-entrada' || currentPage === 'nova-despesa') {
+    openMovementForm(currentPage === 'nova-entrada' ? 'income' : 'expense');
+    // O endereço volta ao início, mas mantém o formulário aberto.
+    window.history.replaceState(null, '', '#inicio');
+  } else if (focus) {
+    accountMenu.querySelector('summary').focus();
+  }
 }
 
-function closeUtilityPanel(panel) {
-  panel.hidden = true;
-  accountMenu.querySelector('summary').focus();
+function goToPage(page) {
+  const hash = '#' + page;
+  if (window.location.hash === hash) {
+    renderPage({ focus: true });
+  } else {
+    window.location.hash = hash;
+  }
 }
 
 function setupMenu() {
-  document.getElementById('open-profile').addEventListener('click', () => {
-    showUtilityPanel(profilePanel, 'profile-title');
-  });
-  document.getElementById('open-settings').addEventListener('click', () => {
-    showUtilityPanel(settingsPanel, 'settings-title');
-    renderCustomCategories();
-  });
-  document.getElementById('close-profile').addEventListener('click', () => closeUtilityPanel(profilePanel));
-  document.getElementById('close-settings').addEventListener('click', () => closeUtilityPanel(settingsPanel));
-
-  for (const type of ['income', 'expense']) {
-    document.getElementById('settings-add-' + type).addEventListener('click', () => {
-      settingsPanel.hidden = true;
-      openMovementForm(type);
-    });
-  }
+  document.getElementById('open-profile').addEventListener('click', () => goToPage('perfil'));
+  document.getElementById('open-settings').addEventListener('click', () => goToPage('configuracoes'));
+  document.getElementById('settings-add-income').addEventListener('click', () => goToPage('nova-entrada'));
+  document.getElementById('settings-add-expense').addEventListener('click', () => goToPage('nova-despesa'));
   categoryForm.addEventListener('submit', saveCustomCategory);
+  window.addEventListener('hashchange', () => renderPage({ focus: true }));
 
   document.addEventListener('click', (event) => {
     if (accountMenu.open && !accountMenu.contains(event.target)) accountMenu.open = false;
@@ -460,3 +477,4 @@ cancelButton.addEventListener('click', () => {
 movementFilter.addEventListener('change', renderExpenseList);
 setupMenu();
 render();
+renderPage();

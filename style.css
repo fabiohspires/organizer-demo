@@ -178,3 +178,33 @@ ul { list-style: none; padding: 0; margin: 0; }
   .list-heading { align-items: flex-start; flex-direction: column; }
   .brand-mark { width: 38px; height: 38px; }
 }
+
+.back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 44px;
+  padding: 0 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  color: var(--accent);
+  text-decoration: none;
+  font-weight: 700;
+}
+
+.back-link:hover {
+  background: var(--accent-soft);
+}
+
+.utility-panel {
+  margin-top: 0;
+}
+
+.view-heading {
+  margin: 0.9rem 0;
+}
+
+.view-heading h1 {
+  font-size: clamp(1.6rem, 6vw, 2rem);
+  letter-spacing: -0.05em;
+}
