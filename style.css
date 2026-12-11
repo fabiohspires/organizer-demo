@@ -438,3 +438,22 @@ ul { list-style: none; padding: 0; margin: 0; }
 #statement-file { max-width: 100%; }
 #statement-total { margin-top: 0.55rem; font-weight: 700; }
 #statement-save:disabled { opacity: 0.55; cursor: default; }
+
+/* Período do resumo e do histórico */
+.summary-month-control { display: flex; align-items: center; justify-content: center; gap: 0.45rem; max-width: 100%; }
+.summary-month-control #month { min-width: 9ch; max-width: 17ch; text-align: center; overflow-wrap: anywhere; }
+.summary-month-control button, .summary-current { color: #fff; background: #ffffff17; border-color: #ffffff65; }
+.summary-month-control button { min-width: 44px; padding: 0 0.45rem; font-size: 1.2rem; }
+.summary-current { margin-top: 0.65rem; font-size: 0.82rem; }
+.summary-note { color: #e4ddff; margin-top: 0.55rem; }
+
+/* Importação local da fatura */
+.credit-import-rows { max-height: 20rem; overflow-y: auto; margin-top: 0.5rem; border: 1px solid var(--border); border-radius: 10px; }
+.credit-import-row + .credit-import-row { border-top: 1px solid var(--border); }
+.credit-import-row label { display: grid; grid-template-columns: 1.3rem minmax(0, 1fr) auto; align-items: center; gap: 0.45rem; margin: 0; padding: 0.48rem; cursor: pointer; }
+.credit-import-row input { width: 1.1rem; height: 1.1rem; min-height: 0; margin: 0; accent-color: var(--accent); }
+.credit-import-row label span { min-width: 0; overflow-wrap: anywhere; }
+.credit-import-row label small { display: block; color: var(--muted); font-weight: 400; }
+#credit-import-total { margin-top: 0.55rem; font-weight: 700; }
+#credit-import-file { max-width: 100%; }
+#credit-import-save:disabled { opacity: 0.55; cursor: default; }

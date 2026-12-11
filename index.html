@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Organizer · Controle de gastos</title>
-    <link rel="stylesheet" href="./style.css?v=extrato-conta-1">
+    <link rel="stylesheet" href="./style.css?v=resumo-mensal-cartao-1">
   </head>
   <body>
     <main>
@@ -36,13 +36,19 @@
         <section class="summary" aria-labelledby="total-title">
           <div class="summary-heading">
             <h2 id="total-title">Resumo do mês</h2>
-            <span id="month"></span>
+            <div class="summary-month-control">
+              <button type="button" id="summary-prev" aria-label="Resumo do mês anterior">‹</button>
+              <span id="month" aria-live="polite"></span>
+              <button type="button" id="summary-next" aria-label="Resumo do mês seguinte">›</button>
+            </div>
           </div>
+          <button id="summary-current" type="button" class="summary-current" hidden>Ver mês atual</button>
           <div class="summary-totals" aria-live="polite">
             <div class="balance-card"><span>Saldo do mês</span><strong id="balance-total">R$ 0,00</strong></div>
             <div><span>Entradas</span><strong id="income-total">R$ 0,00</strong></div>
             <div><span>Despesas</span><strong id="total">R$ 0,00</strong></div>
           </div>
+          <p class="hint summary-note">Movimentações da conta. Compras do cartão ficam nas faturas.</p>
         </section>
 
         <div class="actions" aria-label="Tipo de lançamento">
@@ -140,7 +146,7 @@
 
         <section class="panel" aria-labelledby="list-title">
           <div class="panel-heading list-heading">
-            <div><p class="eyebrow">Histórico</p><h2 id="list-title">Seus lançamentos</h2></div>
+            <div><p class="eyebrow">Histórico</p><h2 id="list-title">Seus lançamentos</h2><p class="hint" id="history-month"></p></div>
             <div class="filter-group">
           <label for="movement-filter">Filtrar lançamentos</label>
           <select id="movement-filter" class="movement-filter">
@@ -263,6 +269,7 @@
 
           <div class="credit-actions">
             <button type="button" class="secondary-button" id="credit-open-purchase" aria-controls="credit-purchase-form" aria-expanded="false">+ Adicionar gasto</button>
+            <button id="credit-open-import" type="button" aria-expanded="false" aria-controls="credit-import-form">Importar fatura CSV</button>
             <button type="button" id="credit-edit-card">Editar cartão</button>
           </div>
           <form class="credit-purchase" id="credit-purchase-form" hidden>
@@ -282,6 +289,26 @@
             <div class="credit-actions">
               <button class="secondary-button" type="submit">Salvar compra</button>
               <button type="button" id="credit-purchase-cancel">Cancelar</button>
+            </div>
+          </form>
+
+          <form class="credit-purchase" id="credit-import-form" hidden>
+            <h2>Importar fatura CSV</h2>
+            <p class="hint">Use o CSV da fatura do cartão, não o extrato da conta. Escolha o mês de fechamento e confira a prévia. O arquivo fica neste navegador.</p>
+            <div class="grid">
+              <div><label for="credit-import-month">Mês da fatura no Organizer</label><input id="credit-import-month" type="month" placeholder="AAAA-MM" required></div>
+              <div><label for="credit-import-file">Arquivo CSV da fatura</label><input id="credit-import-file" type="file" accept=".csv,text/csv"></div>
+            </div>
+            <button id="credit-import-example" type="button">Usar exemplo fictício</button>
+            <p id="credit-import-status" class="notice" role="status"></p>
+            <div id="credit-import-preview" hidden>
+              <p class="hint">Pagamentos e créditos não são importados. Cada parcela vale só para esta fatura; o total pode diferir do banco.</p>
+              <ul id="credit-import-rows" class="credit-import-rows" aria-label="Compras encontradas"></ul>
+              <p id="credit-import-total" role="status"></p>
+            </div>
+            <div class="credit-actions">
+              <button class="secondary-button" id="credit-import-save" type="submit" disabled>Importar selecionadas</button>
+              <button id="credit-import-cancel" type="button">Cancelar</button>
             </div>
           </form>
 
@@ -436,6 +463,6 @@
       </div>
     </dialog>
 
-    <script src="./script.js?v=extrato-conta-1"></script>
+    <script src="./script.js?v=resumo-mensal-cartao-1"></script>
   </body>
 </html>
