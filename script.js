@@ -2607,6 +2607,19 @@ const statisticsSection = createStatisticsSection();
 creditSection.setup();
 
 expenses = loadExpenses();
+const clearMovements = document.createElement('button');
+clearMovements.type = 'button';
+clearMovements.className = 'secondary-button';
+clearMovements.textContent = 'Excluir todos os lançamentos da conta';
+document.getElementById('statement-open').after(clearMovements);
+clearMovements.addEventListener('click', () => {
+  if (!window.confirm('Excluir todos os lançamentos da conta neste navegador? As categorias, regras e compras de cartão serão mantidas. Esta ação não pode ser desfeita.')) return;
+  loadExpenses();
+  if (!saveExpenses([])) return;
+  statementImport.close();
+  render();
+  statusMessage.textContent = 'Lançamentos da conta excluídos. Você já pode importar o extrato novamente.';
+});
 dateInput.value = formatLocalDate();
 incomeButton.addEventListener('click', () => openMovementForm('income'));
 expenseButton.addEventListener('click', () => openMovementForm('expense'));
