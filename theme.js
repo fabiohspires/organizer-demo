@@ -1,6 +1,6 @@
 // Aplica a preferência antes da primeira pintura, inclusive em páginas internas.
 (() => {
-  const key = "organizer-theme-v1";
+  const key = "organizer-demo-theme-v1";
   const system = window.matchMedia("(prefers-color-scheme: dark)");
   let preference = "system";
   try {
@@ -15,9 +15,10 @@
   }
 
   applyTheme();
-  system.addEventListener("change", applyTheme);
+  system.addEventListener?.("change", applyTheme);
   document.addEventListener("DOMContentLoaded", () => {
     const choice = document.getElementById("theme-choice");
+    if (!choice) return;
     choice.value = preference;
     choice.addEventListener("change", () => {
       preference = choice.value;

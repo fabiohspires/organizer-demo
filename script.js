@@ -453,13 +453,32 @@ function parseAmountInCents(value) {
   return cents > 0 ? cents : null;
 }
 
+function closingDay(month, day) {
+  const [year, number] = month.split('-').map(Number);
+  const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
+  const length = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][number - 1];
+  return Math.min(day, length);
+}
+
+function validMonth(month) {
+  return typeof month === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(month) &&
+    Number(month.slice(0, 4)) > 0;
+}
+
+function validDate(date) {
+  if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+  const month = date.slice(0, 7);
+  const day = Number(date.slice(8));
+  return validMonth(month) && day >= 1 && day === closingDay(month, day);
+}
+
 function isValidSavedExpense(expense) {
   return Boolean(
     expense &&
       typeof expense.desc === 'string' &&
       Number.isSafeInteger(expense.cents) &&
       expense.cents > 0 &&
-      /^\d{4}-\d{2}-\d{2}$/.test(expense.date) &&
+      validDate(expense.date) &&
       typeof expense.id === 'string'
   );
 }
@@ -472,7 +491,13 @@ function loadExpenses() {
       throw new Error('Formato inválido');
     }
 
-    return savedExpenses.filter(isValidSavedExpense);
+    const validExpenses = savedExpenses.filter(isValidSavedExpense);
+    if (validExpenses.length !== savedExpenses.length) {
+      storageLoadFailed = true;
+      statusMessage.textContent =
+        'Alguns lançamentos não puderam ser lidos. O histórico original foi preservado e a gravação está bloqueada.';
+    }
+    return validExpenses;
   } catch {
     storageLoadFailed = true;
     statusMessage.textContent = 'Não consegui carregar o armazenamento deste navegador.';
@@ -483,7 +508,7 @@ function loadExpenses() {
 function saveExpenses(nextExpenses) {
   // Não sobrescreva dados que o navegador não conseguiu carregar.
   if (storageLoadFailed) {
-    statusMessage.textContent = 'Não foi possível salvar neste navegador.';
+    statusMessage.textContent = 'O histórico não foi carregado por completo. Os dados originais foram preservados.';
     return false;
   }
 
@@ -565,6 +590,12 @@ function renderMonthlyTotal() {
   resetSummaryMonth.hidden = month === formatLocalDate().slice(0, 7);
   previousSummaryMonth.disabled = month === '0001-01';
   nextSummaryMonth.disabled = month === '9999-12';
+  if (storageLoadFailed) {
+    for (const total of [openingBalance, incomeTotal, monthlyTotal, balanceTotal]) {
+      total.textContent = '—';
+    }
+    return;
+  }
   openingBalance.textContent = formatCurrency(opening);
   incomeTotal.textContent = formatCurrency(income);
   monthlyTotal.textContent = formatCurrency(spending);
@@ -685,6 +716,12 @@ function handleExpenseSubmit(event) {
   if (amountInCents === null) {
     statusMessage.textContent = 'Digite um valor positivo, como 12,50.';
     amountInput.focus();
+    return;
+  }
+
+  if (!validDate(dateInput.value)) {
+    statusMessage.textContent = 'Informe uma data válida.';
+    dateInput.focus();
     return;
   }
 
@@ -1023,25 +1060,6 @@ function createCreditSection() {
     cards = next;
     renderDashboard();
     return true;
-  }
-
-  function closingDay(month, day) {
-    const [year, number] = month.split('-').map(Number);
-    const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
-    const length = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][number - 1];
-    return Math.min(day, length);
-  }
-
-  function validMonth(month) {
-    return typeof month === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(month) &&
-      Number(month.slice(0, 4)) > 0;
-  }
-
-  function validDate(date) {
-    if (typeof date !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
-    const month = date.slice(0, 7);
-    const day = Number(date.slice(8));
-    return validMonth(month) && day >= 1 && day === closingDay(month, day);
   }
 
   function monthNumber(month) {
@@ -1599,7 +1617,7 @@ function createRecordDetails() {
       byId('amount').focus();
       return;
     }
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    if (!validDate(date)) {
       notice.textContent = 'Informe uma data válida.';
       byId('date').focus();
       return;
@@ -2294,13 +2312,19 @@ function createStatementImport() {
     return rows;
   }
 
-  function parseAmount(text) {
-    let value = text.replace(/R\$/gi, '').replace(/\s/g, '').replace('−', '-');
-    if (/^[+-]?\d{1,3}(\.\d{3})+,\d{1,2}$/.test(value)) value = value.replace(/\./g, '');
-    if (!/^[+-]?\d{1,8}(?:[.,]\d{1,2})?$/.test(value)) return null;
-    const absolute = value.replace(/^[+-]/, '');
-    const cents = parseAmountInCents(absolute) ?? 0;
-    return value.startsWith('-') ? -cents : cents;
+  function parseAmount(text, ofx) {
+    let value = text.trim().replace(/\u2212/g, '-').replace(/\s+/g, '');
+    value = value.replace(/^([+-]?)R\$/i, '$1');
+    const accountingDebit = /^\([^()]+\)$/.test(value);
+    if (accountingDebit) value = '-' + value.slice(1, -1).replace(/^R\$/i, '');
+    // Agrupamentos só são removidos quando o separador decimal é explícito.
+    if (/^[+-]?\d{1,3}(?:\.\d{3})+,\d+$/.test(value)) value = value.replace(/\./g, '');
+    else if (/^[+-]?\d{1,3}(?:,\d{3})+\.\d+$/.test(value)) value = value.replace(/,/g, '');
+    if (!ofx && /^[+-]?\d+[.,]\d{3,}$/.test(value)) return null;
+    const parts = /^([+-]?)(\d{1,8})(?:[.,](\d{1,2})0*)?$/.exec(value);
+    if (!parts) return null;
+    const cents = Number(parts[2]) * CENTS_PER_REAL + Number((parts[3] ?? '').padEnd(2, '0'));
+    return parts[1] === '-' ? -cents : cents;
   }
 
   function normalizedDate(value) {
@@ -2310,8 +2334,8 @@ function createStatementImport() {
     return !Number.isNaN(check.getTime()) && check.toISOString().slice(0, 10) === date ? date : null;
   }
 
-  function transaction(date, amount, id, description) {
-    return { date: normalizedDate(date), amount: parseAmount(amount),
+  function transaction(date, amount, id, description, ofx = false) {
+    return { date: normalizedDate(date), amount: parseAmount(amount, ofx),
       bankId: id.trim(), name: description.trim().replace(/\s+/g, ' ') };
   }
 
@@ -2349,7 +2373,7 @@ function createStatementImport() {
     return blocks.map(([, part]) => {
       const date = value(part, 'DTPOSTED').slice(0, 8).replace(/^(\d{4})(\d{2})(\d{2})$/, '$1-$2-$3');
       const description = value(part, 'MEMO') || value(part, 'NAME');
-      return transaction(date, value(part, 'TRNAMT'), value(part, 'FITID'), decode(description));
+      return transaction(date, value(part, 'TRNAMT'), value(part, 'FITID'), decode(description), true);
     });
   }
 
@@ -2358,7 +2382,7 @@ function createStatementImport() {
     if (/^(?:pagamento (?:de|da) fatura|pagamento de cartao|aplicacao (?:rdb|em rdb)|resgate (?:rdb|de rdb))\b/.test(bankText)) {
       return 'Confira se é pagamento de fatura ou movimentação entre seus saldos.';
     }
-    const match = expenses.some((item) => item.date === tx.date && item.type === tx.type && item.cents === tx.cents);
+    const match = expenses.some((item) => !item.bankId && item.date === tx.date && (isIncome(item) ? 'income' : 'expense') === tx.type && item.cents === tx.cents);
     return match ? 'Pode já estar no histórico. Confira antes de marcar.' : '';
   }
 
@@ -2494,7 +2518,11 @@ function createStatementImport() {
     movementFilter.value = 'all';
     render();
     close();
-    statusMessage.textContent = 'Extrato importado: ' + added.length + ' movimentações. Resumo em ' + monthLabel.textContent + '.';
+    const income = added.filter(isIncome).reduce((sum, item) => sum + item.cents, 0);
+    const expense = added.filter((item) => !isIncome(item)).reduce((sum, item) => sum + item.cents, 0);
+    statusMessage.textContent = 'Extrato importado: ' + added.length + ' movimentações. Entradas importadas: ' +
+      formatCurrency(income) + '. Despesas importadas: ' + formatCurrency(expense) +
+      '. O resumo mostra ' + monthLabel.textContent + '.';
     open.focus();
   });
 
@@ -2524,3 +2552,4 @@ resetSummaryMonth.addEventListener('click', () => { chooseSummaryMonth(null); re
 setupMenu();
 render();
 renderPage();
+

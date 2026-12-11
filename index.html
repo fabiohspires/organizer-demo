@@ -4,7 +4,8 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Organizer · Controle de gastos</title>
-    <link rel="stylesheet" href="./style.css?v=saldo-acumulado-1">
+    <script src="./theme.js?v=visual-bancario-1"></script>
+    <link rel="stylesheet" href="./style.css?v=visual-bancario-1">
   </head>
   <body>
     <main>
@@ -22,8 +23,7 @@
           <details class="account-menu" id="account-menu">
             <summary aria-label="Abrir menu do Organizer">
               <span class="menu-avatar" aria-hidden="true">O</span>
-              <span>Menu</span>
-              <span class="menu-chevron" aria-hidden="true">⌄</span>
+              <span class="visually-hidden">Menu</span>
             </summary>
             <nav class="menu-popover" aria-label="Menu do Organizer">
               <button type="button" id="open-profile" aria-controls="profile-panel">Meu perfil</button>
@@ -45,7 +45,7 @@
           <button id="summary-current" type="button" class="summary-current" hidden>Ver mês atual</button>
           <div class="summary-totals" aria-live="polite">
             <div class="balance-card"><span>Saldo acumulado</span><strong id="balance-total">R$ 0,00</strong></div>
-            <div class="summary-opening"><span>Saldo trazido dos meses anteriores</span><strong id="opening-balance">R$ 0,00</strong></div>
+            <div class="summary-opening"><span>Saldo anterior</span><strong id="opening-balance">R$ 0,00</strong></div>
             <div><span>Entradas do mês</span><strong id="income-total">R$ 0,00</strong></div>
             <div><span>Despesas do mês</span><strong id="total">R$ 0,00</strong></div>
           </div>
@@ -182,6 +182,15 @@
           <p class="eyebrow">Preferências</p>
           <h1 id="settings-title" tabindex="-1">Configurações</h1>
         </div>
+        <section class="settings-section" aria-labelledby="appearance-title">
+          <h2 id="appearance-title">Aparência</h2>
+          <label for="theme-choice">Tema do aplicativo</label>
+          <select id="theme-choice">
+            <option value="system">Usar tema do dispositivo</option>
+            <option value="light">Claro</option>
+            <option value="dark">Escuro</option>
+          </select>
+        </section>
         <div class="settings-section">
           <h2>Categorias</h2>
           <p class="hint">Crie, renomeie ou exclua categorias de entradas e despesas. Excluir uma categoria não apaga seus lançamentos.</p>
@@ -464,6 +473,6 @@
       </div>
     </dialog>
 
-    <script src="./script.js?v=saldo-acumulado-1"></script>
+    <script src="./script.js?v=visual-bancario-1"></script>
   </body>
 </html>
