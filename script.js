@@ -2268,6 +2268,22 @@ function createStatementImport() {
   let version = 0;
   let parsed = null;
   let choices = [];
+  const rulesKey = STORAGE_KEY + '-regras-extrato';
+
+  function readRules() {
+    const saved = JSON.parse(localStorage.getItem(rulesKey) ?? '[]');
+    if (!Array.isArray(saved) || saved.some((rule) => !Array.isArray(rule) ||
+      typeof rule[0] !== 'string' || typeof rule[1] !== 'string')) {
+      throw Error('Regras de extrato inválidas.');
+    }
+    return new Map(saved);
+  }
+
+  function ruleKey(tx) {
+    const name = fold(tx.name).replace(/(?:[\s#*]+\d{4,})+$/, '').replace(/[^a-z0-9]+/g, ' ').trim();
+    if (!name || /^(?:pix|ted|doc|transferencia|compra|debito|credito)(?: (?:pix|ted|doc|enviado|recebido|realizada|realizado|no|de|em|cartao|debito|credito|\d+))*$/.test(name)) return '';
+    return tx.type + ':' + name;
+  }
 
   function fold(text) {
     return text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim().replace(/\s+/g, ' ');
@@ -2401,6 +2417,8 @@ function createStatementImport() {
     byId('preview').hidden = !parsed;
     save.disabled = true;
     if (!parsed) return;
+    let rules = new Map();
+    try { rules = readRules(); } catch { /* A classificação manual continua disponível. */ }
     const seen = new Set(expenses.map((item) => item.bankId).filter(Boolean));
     const skipped = { invalid: 0, duplicate: 0, review: 0 };
     for (const row of parsed) {
@@ -2428,9 +2446,38 @@ function createStatementImport() {
       amount.textContent = (tx.type === 'income' ? '+ ' : '− ') + formatCurrency(tx.cents);
       info.append(title, meta);
       label.append(box, info, amount);
-      li.append(label);
+      const controls = document.createElement('div');
+      controls.className = 'statement-category';
+      const category = document.createElement('select');
+      category.setAttribute('aria-label', 'Categoria de ' + tx.name);
+      const key = flag ? '' : ruleKey(tx);
+      const active = categoriesFor(tx.type);
+      const savedId = rules.get(key);
+      const suggested = active.find((item) => item.id === savedId);
+      category.add(new Option('Sem categoria', ''));
+      for (const item of active) category.add(new Option(item.name, item.id));
+      category.value = suggested?.id ?? '';
+      const hint = document.createElement('small');
+      const rememberLabel = document.createElement('label');
+      const remember = document.createElement('input');
+      remember.type = 'checkbox';
+      rememberLabel.append(remember, 'Usar nas próximas importações');
+      const updateCategory = () => {
+        hint.textContent = !category.value ? 'Categoria a revisar' :
+          category.value === suggested?.id ? 'Categoria lembrada' : '';
+        rememberLabel.hidden = !key || !category.value || category.value === suggested?.id;
+        if (rememberLabel.hidden) remember.checked = false;
+      };
+      category.addEventListener('change', updateCategory);
+      updateCategory();
+      controls.append(category, hint, rememberLabel);
+      li.append(label, controls);
       list.append(li);
-      choices.push({ tx, box });
+      choices.push({ tx, box, category, remember, key });
+    }
+    choices.sort((left, right) => Number(Boolean(left.category.value)) - Number(Boolean(right.category.value)));
+    for (const { box, category } of choices) {
+      list.append(category.closest('li'));
       box.addEventListener('change', updateTotal);
     }
     notice.textContent = [
@@ -2499,10 +2546,19 @@ function createStatementImport() {
     const latest = loadExpenses();
     if (storageLoadFailed) { notice.textContent = 'O histórico não pôde ser carregado. Nada foi importado.'; return; }
     const existing = new Set(latest.map((item) => item.bankId).filter(Boolean));
-    const added = choices.filter(({ box, tx }) => box.checked && !existing.has(tx.bankId)).map(({ tx }) => ({
-      id: createId(), bankId: tx.bankId, type: tx.type, date: tx.date, cents: tx.cents,
-      desc: tx.name.slice(0, 240), category: null, categoryId: null, usesCategoryName: false,
-    }));
+    const selected = choices.filter(({ box, tx }) => box.checked && !existing.has(tx.bankId));
+    const learned = new Map();
+    const added = selected.map(({ tx, category, remember, key }) => {
+      const chosen = categoriesFor(tx.type).find((item) => item.id === category.value);
+      if (chosen && remember.checked && key) {
+        learned.set(key, !learned.has(key) || learned.get(key) === chosen.id ? chosen.id : null);
+      }
+      return {
+        id: createId(), bankId: tx.bankId, type: tx.type, date: tx.date, cents: tx.cents,
+        desc: tx.name.slice(0, 240), category: chosen?.name ?? null,
+        categoryId: chosen?.id ?? null, usesCategoryName: false,
+      };
+    });
     if (!added.length) {
       expenses = latest;
       render();
@@ -2513,6 +2569,19 @@ function createStatementImport() {
       notice.textContent = 'Não foi possível salvar as movimentações.';
       return;
     }
+    let rulesFailed = false;
+    if (learned.size) {
+      try {
+        const rules = readRules();
+        for (const [key, id] of learned) {
+          if (id) rules.set(key, id);
+          else rules.delete(key);
+        }
+        localStorage.setItem(rulesKey, JSON.stringify([...rules]));
+      } catch {
+        rulesFailed = true;
+      }
+    }
     const latestMonth = added.reduce((month, item) => item.date.slice(0, 7) > month ? item.date.slice(0, 7) : month, '');
     chooseSummaryMonth(latestMonth);
     movementFilter.value = 'all';
@@ -2522,7 +2591,8 @@ function createStatementImport() {
     const expense = added.filter((item) => !isIncome(item)).reduce((sum, item) => sum + item.cents, 0);
     statusMessage.textContent = 'Extrato importado: ' + added.length + ' movimentações. Entradas importadas: ' +
       formatCurrency(income) + '. Despesas importadas: ' + formatCurrency(expense) +
-      '. O resumo mostra ' + monthLabel.textContent + '.';
+      '. O resumo mostra ' + monthLabel.textContent + '.' +
+      (rulesFailed ? ' Não foi possível salvar as regras de categoria.' : '');
     open.focus();
   });
 
