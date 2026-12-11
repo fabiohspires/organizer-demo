@@ -41,6 +41,7 @@ const categoryInput = document.getElementById('category');
 const submitButton = document.getElementById('submit-movement');
 const incomeTotal = document.getElementById('income-total');
 const balanceTotal = document.getElementById('balance-total');
+const openingBalance = document.getElementById('opening-balance');
 
 
 const accountMenu = document.getElementById('account-menu');
@@ -543,14 +544,20 @@ function shiftSummaryMonth(offset) {
 
 function renderMonthlyTotal() {
   const month = currentSummaryMonth();
-  const monthlyMovements = expenses.filter((expense) => expense.date.slice(0, 7) === month);
-  const totals = monthlyMovements.reduce(
-    (summary, expense) => {
-      summary[isIncome(expense) ? 'income' : 'expense'] += expense.cents;
-      return summary;
-    },
-    { income: 0, expense: 0 }
-  );
+  let opening = 0;
+  let income = 0;
+  let spending = 0;
+  for (const expense of expenses) {
+    const entryMonth = expense.date.slice(0, 7);
+    if (entryMonth > month) continue;
+    if (entryMonth < month) {
+      opening += isIncome(expense) ? expense.cents : -expense.cents;
+    } else if (isIncome(expense)) {
+      income += expense.cents;
+    } else {
+      spending += expense.cents;
+    }
+  }
 
   const label = monthFormatter.format(new Date(month + '-15T12:00:00'));
   monthLabel.textContent = label;
@@ -558,9 +565,10 @@ function renderMonthlyTotal() {
   resetSummaryMonth.hidden = month === formatLocalDate().slice(0, 7);
   previousSummaryMonth.disabled = month === '0001-01';
   nextSummaryMonth.disabled = month === '9999-12';
-  incomeTotal.textContent = formatCurrency(totals.income);
-  monthlyTotal.textContent = formatCurrency(totals.expense);
-  balanceTotal.textContent = formatCurrency(totals.income - totals.expense);
+  openingBalance.textContent = formatCurrency(opening);
+  incomeTotal.textContent = formatCurrency(income);
+  monthlyTotal.textContent = formatCurrency(spending);
+  balanceTotal.textContent = formatCurrency(opening + income - spending);
 }
 
 function openExpenseDetails(expense, { restoreFocus, onChange = () => {} }) {

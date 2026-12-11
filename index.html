@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Organizer · Controle de gastos</title>
-    <link rel="stylesheet" href="./style.css?v=resumo-mensal-cartao-1">
+    <link rel="stylesheet" href="./style.css?v=saldo-acumulado-1">
   </head>
   <body>
     <main>
@@ -44,11 +44,12 @@
           </div>
           <button id="summary-current" type="button" class="summary-current" hidden>Ver mês atual</button>
           <div class="summary-totals" aria-live="polite">
-            <div class="balance-card"><span>Saldo do mês</span><strong id="balance-total">R$ 0,00</strong></div>
-            <div><span>Entradas</span><strong id="income-total">R$ 0,00</strong></div>
-            <div><span>Despesas</span><strong id="total">R$ 0,00</strong></div>
+            <div class="balance-card"><span>Saldo acumulado</span><strong id="balance-total">R$ 0,00</strong></div>
+            <div class="summary-opening"><span>Saldo trazido dos meses anteriores</span><strong id="opening-balance">R$ 0,00</strong></div>
+            <div><span>Entradas do mês</span><strong id="income-total">R$ 0,00</strong></div>
+            <div><span>Despesas do mês</span><strong id="total">R$ 0,00</strong></div>
           </div>
-          <p class="hint summary-note">Movimentações da conta. Compras do cartão ficam nas faturas.</p>
+          <p class="hint summary-note">Saldo anterior + entradas − despesas. Compras do cartão ficam nas faturas.</p>
         </section>
 
         <div class="actions" aria-label="Tipo de lançamento">
@@ -463,6 +464,6 @@
       </div>
     </dialog>
 
-    <script src="./script.js?v=resumo-mensal-cartao-1"></script>
+    <script src="./script.js?v=saldo-acumulado-1"></script>
   </body>
 </html>
