@@ -39,6 +39,7 @@ const categoryExamples = document.getElementById('category-examples');
 const movementFilter = document.getElementById('movement-filter');
 const cancelButton = document.getElementById('cancel-movement');
 const categoryInput = document.getElementById('category');
+const movementClassification = createClassificationPicker('category', 'category-species', 'category-subclass');
 const submitButton = document.getElementById('submit-movement');
 const incomeTotal = document.getElementById('income-total');
 const balanceTotal = document.getElementById('balance-total');
@@ -217,10 +218,7 @@ function applyCategoryChange(type, nextList, message, focusId) {
   categoryCatalog = next;
   renderCategories(type, focusId);
   if (!movementPanel.hidden && movementType === type) {
-    const selected = categoryInput.value;
-    const active = categoriesFor(type);
-    renderCategoryOptions(active);
-    categoryInput.value = active.some((category) => category.id === selected) ? selected : '';
+    movementClassification.set(type, movementClassification.selectedId());
   }
   renderExpenseList();
   categoryStatus.textContent = message;
@@ -528,21 +526,55 @@ function isIncome(expense) {
   return expense.type === 'income';
 }
 
-function renderCategoryOptions(categories) {
-  categoryInput.replaceChildren();
-  const placeholder = document.createElement('option');
-  placeholder.value = '';
-  placeholder.textContent = 'Selecione uma categoria';
-  categoryInput.append(placeholder);
+function createClassificationPicker(classId, speciesId, subclassId) {
+  const classSelect = document.getElementById(classId);
+  const species = document.getElementById(speciesId);
+  const subclass = document.getElementById(subclassId);
+  const speciesField = document.getElementById(speciesId + '-field');
+  const subclassField = document.getElementById(subclassId + '-field');
+  let type;
 
-  for (const category of categories) {
-    const option = document.createElement('option');
-    option.value = category.id;
-    option.textContent = categoryPath(category, movementType);
-    categoryInput.append(option);
+  function populate(select, items, placeholder, selected) {
+    select.replaceChildren(new Option(placeholder, ''), ...items.map((item) => new Option(item.name, item.id)));
+    select.value = items.some((item) => item.id === selected) ? selected : '';
   }
 
-  categoryInput.value = '';
+  function childrenOf(parentId) {
+    return parentId ? categoriesFor(type).filter((item) => item.parentId === parentId) : [];
+  }
+
+  function showSubclasses(selected) {
+    const children = childrenOf(species.value);
+    populate(subclass, children, 'Sem subclasse', selected);
+    subclassField.hidden = !children.length;
+  }
+
+  function showSpecies(selected, selectedSubclass) {
+    const children = childrenOf(classSelect.value);
+    populate(species, children, 'Sem espécie', selected);
+    speciesField.hidden = !children.length;
+    showSubclasses(selectedSubclass);
+  }
+
+  classSelect.addEventListener('change', () => showSpecies());
+  species.addEventListener('change', () => showSubclasses());
+
+  return {
+    set(nextType, selectedId, inactiveName) {
+      type = nextType;
+      const categories = categoriesFor(type);
+      const active = categories.find((item) => item.id === selectedId);
+      const path = categoryLineage(active, categoryCatalog[type]);
+      const classes = categories.filter((item) => !item.parentId);
+      const savedClass = path[0]?.id ?? (inactiveName ? 'preserve-category' : '');
+      if (inactiveName && !path.length) {
+        classes.push({ id: savedClass, name: inactiveName + ' (classificação inativa)' });
+      }
+      populate(classSelect, classes, 'Selecione uma classe', savedClass);
+      showSpecies(path[1]?.id, path[2]?.id);
+    },
+    selectedId() { return subclass.value || species.value || classSelect.value; },
+  };
 }
 
 function closeMovementForm() {
@@ -572,12 +604,12 @@ function openMovementForm(type) {
   expenseButton.setAttribute('aria-expanded', String(!showingIncome));
   movementTitle.textContent = showingIncome ? 'Nova entrada' : 'Nova despesa';
   descriptionLabel.textContent = showingIncome ? 'Nome da entrada' : 'Nome da despesa';
-  descriptionInput.placeholder = showingIncome ? 'Se deixar em branco, usamos a categoria' : 'Ex.: Conta de luz';
+  descriptionInput.placeholder = showingIncome ? 'Se deixar em branco, usamos a classificação' : 'Ex.: Conta de luz';
   submitButton.textContent = showingIncome ? 'Salvar entrada' : 'Salvar despesa';
   categoryExamples.textContent = showingIncome
     ? 'Informe o nome ou escolha uma classificação de entrada.'
     : 'Informe o nome ou escolha uma classificação de despesa.';
-  renderCategoryOptions(categoriesFor(type));
+  movementClassification.set(type);
   statusMessage.textContent = '';
   (showingIncome ? categoryInput : descriptionInput).focus();
 }
@@ -899,7 +931,7 @@ function handleExpenseSubmit(event) {
   event.preventDefault();
   statusMessage.textContent = '';
 
-  const category = categoriesFor(movementType).find((item) => item.id === categoryInput.value);
+  const category = categoriesFor(movementType).find((item) => item.id === movementClassification.selectedId());
   const showingIncome = movementType === 'income';
   const manualDescription = descriptionInput.value.trim();
   const description = manualDescription || category?.name;
@@ -952,7 +984,9 @@ function createCreditSection() {
   const purchaseForm = byId('purchase-form');
   const title = byId('page-title');
   const status = byId('status');
-  const purchaseCategory = byId('purchase-category');
+  const purchaseClassification = createClassificationPicker(
+    'credit-purchase-category', 'credit-purchase-species', 'credit-purchase-subclass'
+  );
   const dateField = byId('date');
   const addPurchase = byId('open-purchase');
   let loadFailed = false;
@@ -1682,16 +1716,7 @@ function createCreditSection() {
     status.textContent = '';
     purchaseForm.reset();
     dateField.value = formatLocalDate();
-    purchaseCategory.replaceChildren();
-    const placeholder = node('option', '', 'Selecione uma categoria');
-    placeholder.value = '';
-    purchaseCategory.append(placeholder);
-    for (const category of categoriesFor('expense')) {
-      const option = node('option', '', categoryPath(category, 'expense'));
-      option.value = category.id;
-      purchaseCategory.append(option);
-    }
-    purchaseCategory.value = '';
+    purchaseClassification.set('expense');
     purchaseForm.hidden = false;
     addPurchase.setAttribute('aria-expanded', 'true');
     byId('purchase-name').focus();
@@ -1702,7 +1727,7 @@ function createCreditSection() {
     const card = cardInView();
     if (!card) return;
     const manual = byId('purchase-name').value.trim();
-    const category = categoriesFor('expense').find((item) => item.id === purchaseCategory.value);
+    const category = categoriesFor('expense').find((item) => item.id === purchaseClassification.selectedId());
     const name = manual || category?.name;
     const cents = parseAmountInCents(byId('amount').value);
     const date = dateField.value;
@@ -1809,8 +1834,7 @@ function createRecordDetails() {
   const confirmation = byId('confirm');
   const nameInput = byId('name');
   const classSelect = byId('category');
-  const speciesSelect = byId('species');
-  const subclassSelect = byId('subclass');
+  const classification = createClassificationPicker('record-category', 'record-species', 'record-subclass');
   const installmentsInput = byId('installments');
   const notice = byId('status');
   let record = null;
@@ -1853,36 +1877,8 @@ function createRecordDetails() {
     byId('close').focus();
   }
 
-  function populateClassification(select, options, placeholder, selected = '') {
-    select.replaceChildren(new Option(placeholder, ''),
-      ...options.map((item) => new Option(item.name, item.id)));
-    select.value = options.some((item) => item.id === selected) ? selected : '';
-  }
-
-  function showSubclasses(selected = '') {
-    const options = categoriesFor(record.type).filter((item) => item.parentId === speciesSelect.value);
-    populateClassification(subclassSelect, options, 'Sem subclasse', selected);
-    byId('subclass-field').hidden = !options.length;
-  }
-
-  function showSpecies(selected = '', subclass = '') {
-    const options = categoriesFor(record.type).filter((item) => item.parentId === classSelect.value);
-    populateClassification(speciesSelect, options, 'Sem espécie', selected);
-    byId('species-field').hidden = !options.length;
-    showSubclasses(subclass);
-  }
-
   function openEdit() {
-    const categories = categoriesFor(record.type);
-    const active = categories.find((item) => item.id === record.categoryId);
-    const path = categoryLineage(active, categoryCatalog[record.type]);
-    const classes = categories.filter((item) => !item.parentId);
-    const savedClass = path[0]?.id ?? (record.category ? 'preserve-category' : '');
-    if (savedClass === 'preserve-category') {
-      classes.push({ id: savedClass, name: record.category + ' (classificação inativa)' });
-    }
-    populateClassification(classSelect, classes, 'Sem classificação', savedClass);
-    showSpecies(path[1]?.id, path[2]?.id);
+    classification.set(record.type, record.categoryId, record.category);
     nameInput.maxLength = record.csvKey ? 300 : record.bankId ? 240 : 80;
     nameInput.value = record.usesCategoryName ? '' : record.name;
     byId('amount').value = String(Math.floor(record.cents / 100)) + ',' + String(record.cents % 100).padStart(2, '0');
@@ -1902,7 +1898,7 @@ function createRecordDetails() {
     event.preventDefault();
     if (!record) return;
     const typed = nameInput.value.trim();
-    const selected = subclassSelect.value || speciesSelect.value || classSelect.value;
+    const selected = classification.selectedId();
     const active = categoriesFor(record.type).find((item) => item.id === selected);
     const category = selected === 'preserve-category' ? record.category : active?.name ?? null;
     const categoryId = selected === 'preserve-category' ? record.categoryId : active?.id ?? null;
@@ -1942,8 +1938,6 @@ function createRecordDetails() {
 
   byId('close').addEventListener('click', () => dialog.close());
   byId('edit').addEventListener('click', openEdit);
-  classSelect.addEventListener('change', () => showSpecies());
-  speciesSelect.addEventListener('change', () => showSubclasses());
   byId('cancel-edit').addEventListener('click', () => {
     show('view');
     byId('edit').focus();
