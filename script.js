@@ -2011,20 +2011,40 @@ function createStatisticsSection() {
     group.records.push(record);
   }
 
+  function sortedCategories(totals) {
+    return [...totals].sort((a, b) =>
+      b[1].cents - a[1].cents || categoryCollator.compare(a[1].label, b[1].label));
+  }
+
   function calculate(records) {
     const days = new Map();
     const categories = new Map();
+    const catalog = new Map(categoryCatalog.expense.map((item) => [item.id, item]));
     let total = 0;
     for (const record of records) {
       if (!record.date.startsWith(month + '-')) continue;
       total += record.cents;
       addToGroup(days, record.date, record);
-      addToGroup(categories, record.category || 'Sem categoria', record);
+
+      const category = catalog.get(record.categoryId);
+      const parent = catalog.get(category?.parentId);
+      const main = parent ?? category;
+      const key = main ? 'id:' + main.id : 'label:' + (record.category || 'Sem categoria');
+      if (!categories.has(key)) {
+        categories.set(key, { cents: 0, label: main?.name || record.category || 'Sem categoria',
+          records: [], children: new Map() });
+      }
+      const group = categories.get(key);
+      group.cents += record.cents;
+      if (parent) {
+        addToGroup(group.children, category.id, record);
+        group.children.get(category.id).label = category.name;
+      } else {
+        group.records.push(record);
+      }
     }
     const byDay = [...days].sort((a, b) => a[0].localeCompare(b[0]));
-    const byCategory = [...categories].sort(
-      (a, b) => b[1].cents - a[1].cents || a[0].localeCompare(b[0], 'pt-BR')
-    );
+    const byCategory = sortedCategories(categories);
     const peak = byDay.reduce((largest, day) => !largest || day[1].cents > largest[1].cents ? day : largest, null);
     return { total, byDay, byCategory, peak };
   }
@@ -2066,12 +2086,12 @@ function createStatisticsSection() {
   function renderBars(list, rows, labelFor, kind, openGroups) {
     const max = rows.reduce((largest, [, group]) => Math.max(largest, group.cents), 0);
     list.replaceChildren();
-    for (const [key, { cents, records }] of rows) {
+    for (const [key, { cents, records, label, children }] of rows) {
       const groupId = kind + ':' + key;
       const row = element('li', 'insights-group');
       const panel = element('details', '');
       const summary = element('summary', 'insights-group-summary');
-      const title = element('span', 'insights-group-label', labelFor(key));
+      const title = element('span', 'insights-group-label', (label ?? labelFor(key)));
       const amount = element('strong', 'insights-group-value', formatCurrency(cents));
       const arrow = element('span', 'insights-expand', '⌄');
       const track = element('span', 'insights-track');
@@ -2088,7 +2108,16 @@ function createStatisticsSection() {
       let populated = false;
       const populateOnOpen = () => {
         if (!panel.open || populated) return;
-        populateEntries(recordsList, records, groupId);
+        if (children?.size) {
+          const nested = sortedCategories(children);
+          if (records.length) {
+            nested.push([null, { label: 'Sem subcategoria', records,
+              cents: records.reduce((total, record) => total + record.cents, 0) }]);
+          }
+          renderBars(recordsList, nested, (key) => key, groupId + '/subcategory', openGroups);
+        } else {
+          populateEntries(recordsList, records, groupId);
+        }
         populated = true;
       };
       panel.addEventListener('toggle', populateOnOpen);
