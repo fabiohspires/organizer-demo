@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Organizer · Controle de gastos</title>
     <script src="./theme.js?v=visual-bancario-1"></script>
-    <link rel="stylesheet" href="./style.css?v=categorias-extrato-1">
+    <link rel="stylesheet" href="./style.css?v=estatisticas-categorias-1">
   </head>
   <body>
     <main>
@@ -372,17 +372,17 @@
           </div>
 
           <div class="insights-reports">
+            <section class="insights-report" aria-labelledby="stats-category-title">
+              <h2 id="stats-category-title">Gastos por categoria</h2>
+              <p class="hint">Abra uma categoria para ver as subcategorias e os lançamentos.</p>
+              <p class="insights-empty hint" id="stats-no-categories" hidden>Nenhum gasto para agrupar.</p>
+              <ul class="insights-bars" id="stats-by-category"></ul>
+            </section>
             <section class="insights-report" aria-labelledby="stats-daily-title">
               <h2 id="stats-daily-title">Gastos por dia</h2>
               <p class="hint">Toque em um dia para ver os lançamentos.</p>
               <p class="insights-empty hint" id="stats-no-days" hidden>Nenhum gasto neste mês.</p>
               <ul class="insights-bars" id="stats-by-day"></ul>
-            </section>
-            <section class="insights-report" aria-labelledby="stats-category-title">
-              <h2 id="stats-category-title">Gastos por categoria</h2>
-              <p class="hint">Toque em uma categoria para ver os lançamentos.</p>
-              <p class="insights-empty hint" id="stats-no-categories" hidden>Nenhum gasto para agrupar.</p>
-              <ul class="insights-bars" id="stats-by-category"></ul>
             </section>
           </div>
         </div>
@@ -481,6 +481,6 @@
       </div>
     </dialog>
 
-    <script src="./script.js?v=tipos-de-gasto-1"></script>
+    <script src="./script.js?v=estatisticas-categorias-1"></script>
   </body>
 </html>
