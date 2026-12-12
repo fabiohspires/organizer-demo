@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Organizer · Controle de gastos</title>
     <script src="./theme.js?v=visual-bancario-1"></script>
-    <link rel="stylesheet" href="./style.css?v=especies-1">
+    <link rel="stylesheet" href="./style.css?v=classe-primeiro-1">
   </head>
   <body>
     <main>
@@ -134,7 +134,7 @@
               <path d="M4 4v16h16M8 15v-3m5 3V8m5 7V5"/>
             </svg>
           </span>
-          <span><strong>Estatísticas</strong><small>Veja seus gastos por mês, dia e espécie</small></span>
+          <span><strong>Estatísticas</strong><small>Veja seus gastos por mês, dia e classe</small></span>
           <span class="record-chevron" aria-hidden="true">›</span>
         </a>
 
@@ -194,11 +194,11 @@
           </select>
         </section>
         <div class="settings-section">
-          <h2>Espécies, classes e subclasses</h2>
-          <p class="hint">Cada espécie reúne classes. Use subclasses para detalhar uma classe quando precisar.</p>
+          <h2>Classes, espécies e subclasses</h2>
+          <p class="hint">Abra uma classe para ver suas espécies.</p>
           <div class="category-actions">
-            <button type="button" class="secondary-button" id="create-category" aria-controls="category-form" aria-expanded="false">Nova espécie</button>
-            <button type="button" class="secondary-button" id="create-class" aria-controls="category-form" aria-expanded="false">Nova classe</button>
+            <button type="button" class="secondary-button" id="create-category" aria-controls="category-form" aria-expanded="false">Nova classe</button>
+            <button type="button" class="secondary-button" id="create-class" aria-controls="category-form" aria-expanded="false">Nova espécie</button>
             <button type="button" class="secondary-button" id="create-subcategory" aria-controls="category-form" aria-expanded="false">Nova subclasse</button>
           </div>
           <form id="category-form" hidden>
@@ -216,8 +216,8 @@
               </div>
             </div>
             <div id="new-category-parent-field" hidden>
-              <label id="new-category-parent-label" for="new-category-parent">Espécie</label>
-              <select id="new-category-parent"><option value="">Selecione uma espécie</option></select>
+              <label id="new-category-parent-label" for="new-category-parent">Classe</label>
+              <select id="new-category-parent"><option value="">Selecione uma classe</option></select>
             </div>
             <button class="secondary-button" type="submit">Salvar</button>
           </form>
@@ -377,8 +377,8 @@
 
           <div class="insights-reports">
             <section class="insights-report" aria-labelledby="stats-category-title">
-              <h2 id="stats-category-title">Gastos por espécie</h2>
-              <p class="hint">Abra uma espécie para ver as classes, subclasses e lançamentos.</p>
+              <h2 id="stats-category-title">Gastos por classe</h2>
+              <p class="hint">Abra uma classe para ver as espécies, subclasses e lançamentos.</p>
               <p class="insights-empty hint" id="stats-no-categories" hidden>Nenhum gasto para agrupar.</p>
               <ul class="insights-bars" id="stats-by-category"></ul>
             </section>
@@ -451,10 +451,18 @@
         </div>
       </div>
       <form id="record-form" hidden>
+        <label for="record-category">Classe</label>
+        <select id="record-category"></select>
+        <div id="record-species-field" hidden>
+          <label for="record-species">Espécie</label>
+          <select id="record-species"></select>
+        </div>
+        <div id="record-subclass-field" hidden>
+          <label for="record-subclass">Subclasse</label>
+          <select id="record-subclass"></select>
+        </div>
         <label for="record-name">Nome</label>
         <input id="record-name" maxlength="80" aria-describedby="record-name-hint">
-        <label for="record-category">Classificação</label>
-        <select id="record-category"></select>
         <p class="hint" id="record-name-hint">Informe um nome ou escolha uma classificação.</p>
         <div class="grid">
           <div>
@@ -494,6 +502,6 @@
       </div>
     </dialog>
 
-    <script src="./script.js?v=especies-1"></script>
+    <script src="./script.js?v=classe-primeiro-1"></script>
   </body>
 </html>
