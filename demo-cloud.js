@@ -5,7 +5,7 @@ const demoCloudEnabled = demoParameters.has('banco');
 
 function startDemo() {
   const script = document.createElement('script');
-  script.src = './script.js?v=banco-demo-1';
+  script.src = './script.js?v=classificacao-em-etapas-1';
   document.body.append(script);
 }
 
