@@ -5,9 +5,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Organizer · Controle de gastos</title>
     <script src="./theme.js?v=visual-bancario-1"></script>
-    <link rel="stylesheet" href="./style.css?v=classe-primeiro-1">
+    <link rel="stylesheet" href="./style.css?v=banco-demo-1">
   </head>
   <body>
+    <section class="demo-cloud-panel" id="demo-cloud-panel" aria-label="Banco de testes" hidden>
+      <p id="demo-cloud-status" role="status"></p>
+      <button type="button" id="demo-cloud-save" disabled>Salvar no banco de testes</button>
+      <a class="back-link" href="./">Voltar à demo local</a>
+    </section>
     <main>
       <div id="dashboard-view">
         <header class="topbar">
@@ -31,7 +36,7 @@
             </nav>
           </details>
         </header>
-        <p class="demo-notice" role="note">Versão de teste. Use apenas dados fictícios.</p>
+        <p class="demo-notice" role="note">Versão de teste. Use apenas dados fictícios. <a id="demo-cloud-link" href="?banco=teste">Testar com banco</a></p>
 
         <section class="summary" aria-labelledby="total-title">
           <div class="summary-heading">
@@ -502,6 +507,7 @@
       </div>
     </dialog>
 
-    <script src="./script.js?v=classe-primeiro-1"></script>
+    <script defer src="./demo-database-config.js?v=1"></script>
+    <script defer src="./demo-cloud.js?v=1"></script>
   </body>
 </html>
