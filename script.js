@@ -585,6 +585,15 @@ function isValidSavedExpense(expense) {
   );
 }
 
+function isInvoicePayment(expense) {
+  return !isIncome(expense) && (expense.invoicePayment === true || Boolean(expense.bankId &&
+    /^(?:pagamento (?:de|da) fatura|pagamento de cartao)\b/.test(foldImportText(expense.desc))));
+}
+
+function foldImportText(text) {
+  return text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim().replace(/\s+/g, ' ');
+}
+
 function loadExpenses() {
   try {
     const savedExpenses = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '[]');
@@ -674,6 +683,7 @@ function renderMonthlyTotal() {
   let opening = 0;
   let income = 0;
   let spending = 0;
+  let bankOutflow = 0;
   for (const expense of expenses) {
     const entryMonth = expense.date.slice(0, 7);
     if (entryMonth > month) continue;
@@ -682,17 +692,20 @@ function renderMonthlyTotal() {
     } else if (isIncome(expense)) {
       income += expense.cents;
     } else {
-      spending += expense.cents;
+      bankOutflow += expense.cents;
+      if (!isInvoicePayment(expense)) spending += expense.cents;
     }
   }
 
   const label = monthFormatter.format(new Date(month + '-15T12:00:00'));
+  const shares = document.getElementById('credit-shares');
   monthLabel.textContent = label;
   historyMonth.textContent = label;
   resetSummaryMonth.hidden = month === formatLocalDate().slice(0, 7);
   previousSummaryMonth.disabled = month === '0001-01';
   nextSummaryMonth.disabled = month === '9999-12';
   if (storageLoadFailed) {
+    shares.hidden = true;
     for (const total of [openingBalance, incomeTotal, monthlyTotal, balanceTotal]) {
       total.textContent = '—';
     }
@@ -700,8 +713,24 @@ function renderMonthlyTotal() {
   }
   openingBalance.textContent = formatCurrency(opening);
   incomeTotal.textContent = formatCurrency(income);
-  monthlyTotal.textContent = formatCurrency(spending);
-  balanceTotal.textContent = formatCurrency(opening + income - spending);
+  const cardSpending = creditSection.monthlyPurchases(month);
+  monthlyTotal.textContent = cardSpending === null ? '—' :
+    formatCurrency(spending + cardSpending.reduce((sum, item) => sum + item.cents, 0));
+  balanceTotal.textContent = formatCurrency(opening + income - bankOutflow);
+  const assigned = cardSpending?.filter((item) => item.allocation);
+  shares.hidden = !assigned?.length;
+  if (!shares.hidden) {
+    const total = { self: 0, partner: 0 };
+    for (const item of assigned) {
+      const self = item.allocation === 'shared' ? Math.ceil(item.cents / 2) :
+        item.allocation === 'self' ? item.cents : 0;
+      total.self += self;
+      total.partner += item.cents - self;
+    }
+    const pending = cardSpending.length - assigned.length;
+    shares.textContent = 'Compras do cartão com divisão definida · Você ' + formatCurrency(total.self) +
+      ' · Sua esposa ' + formatCurrency(total.partner) + (pending ? ' · ' + pending + ' sem divisão definida' : '');
+  }
 }
 
 function openExpenseDetails(expense, { restoreFocus, onChange = () => {} }) {
@@ -709,13 +738,16 @@ function openExpenseDetails(expense, { restoreFocus, onChange = () => {} }) {
   const type = income ? 'income' : 'expense';
   const category = categoryForMovement(expense);
   const name = displayDescription(expense);
+  const payment = isInvoicePayment(expense);
+  const invoice = payment ? creditSection.linkedInvoices().get(expense.id) : null;
   recordDetails.open({
     ...expense, type, name, category,
     categoryId: expense.categoryId ?? (expense.category ? legacyCategoryId(expense.category) : null),
-    context: income ? 'Entrada' : 'Despesa',
-    extra: [],
+    context: payment ? 'Pagamento de fatura' : income ? 'Entrada' : 'Despesa',
+    extra: payment ? [['Fatura', invoice ?? 'Fatura sem detalhamento']] : [],
     save: ({ name: desc, cents, date, category, categoryId, usesCategoryName }) => {
       const updated = { ...expense, desc, cents, date, category, categoryId, usesCategoryName };
+      if (payment) updated.invoicePayment = true;
       if (!saveExpenses(expenses.map((item) => item.id === expense.id ? updated : item))) {
         return 'Não foi possível salvar a alteração neste navegador.';
       }
@@ -735,7 +767,7 @@ function openExpenseDetails(expense, { restoreFocus, onChange = () => {} }) {
   });
 }
 
-function createExpenseRow(expense) {
+function createExpenseRow(expense, linkedInvoices) {
   const row = document.createElement('li');
   const line = recordTrigger(expense.id, 'movement-line');
   const icon = document.createElement('span');
@@ -744,8 +776,9 @@ function createExpenseRow(expense) {
   const date = document.createElement('small');
   const amount = document.createElement('span');
   const income = isIncome(expense);
-  const category = categoryForMovement(expense);
-  const name = displayDescription(expense);
+  const payment = isInvoicePayment(expense);
+  const category = expense.open ? expense.category : categoryForMovement(expense);
+  const name = expense.open ? expense.name : displayDescription(expense);
 
   row.className = 'movement-row';
   icon.className = income ? 'movement-icon is-income' : 'movement-icon';
@@ -754,14 +787,19 @@ function createExpenseRow(expense) {
   description.className = 'movement-description';
   description.textContent = name;
   date.className = 'movement-meta';
-  date.textContent = readableDate(expense.date) + ' · ' + (category || (income ? 'Entrada' : 'Despesa'));
+  const label = payment ? linkedInvoices.get(expense.id) ?? 'Fatura sem detalhamento' :
+    category || (income ? 'Entrada' : 'Despesa');
+  date.textContent = [readableDate(expense.purchaseDate ?? expense.date), label, expense.cardName, expense.part]
+    .filter(Boolean).join(' · ');
   details.append(description, date);
   amount.className = income ? 'value value-income' : 'value';
   amount.textContent = (income ? '+ ' : '− ') + formatCurrency(expense.cents);
 
-  line.addEventListener('click', () => openExpenseDetails(expense, {
-    restoreFocus: () => focusRecord(expenseList, expense.id, movementFilter),
-  }));
+  line.addEventListener('click', () => {
+    const options = { restoreFocus: () => focusRecord(expenseList, expense.id, movementFilter) };
+    if (expense.open) expense.open(options);
+    else openExpenseDetails(expense, options);
+  });
 
   line.append(icon, details, amount, recordChevron());
   row.append(line);
@@ -771,27 +809,32 @@ function createExpenseRow(expense) {
 function renderExpenseList() {
   const filter = movementFilter.value || 'all';
   const month = currentSummaryMonth();
-  const visibleExpenses = expenses
-    .filter((expense) => expense.date.slice(0, 7) === month)
-    .filter((expense) => filter === 'all' || filter === (isIncome(expense) ? 'income' : 'expense'))
-    .sort((first, second) => second.date.localeCompare(first.date));
+  const account = expenses.filter((expense) => expense.date.slice(0, 7) === month);
+  const card = creditSection.monthlyPurchases(month) ?? [];
+  const visibleExpenses = account.concat(card)
+    .filter((expense) => filter === 'all' || filter ===
+      (isInvoicePayment(expense) ? 'payment' : isIncome(expense) ? 'income' : 'expense'))
+    .sort((first, second) => (second.purchaseDate ?? second.date).localeCompare(first.purchaseDate ?? first.date));
 
   emptyMessage.hidden = visibleExpenses.length > 0;
   emptyMessage.textContent = {
     all: 'Nenhum lançamento neste mês.',
     income: 'Nenhuma entrada neste mês.',
     expense: 'Nenhuma despesa neste mês.',
+    payment: 'Nenhum pagamento de fatura neste mês.',
   }[filter];
   expenseList.replaceChildren();
 
+  const linkedInvoices = creditSection.linkedInvoices();
   for (const expense of visibleExpenses) {
-    expenseList.append(createExpenseRow(expense));
+    expenseList.append(createExpenseRow(expense, linkedInvoices));
   }
 }
 
 function render() {
   renderMonthlyTotal();
   renderExpenseList();
+  creditSection.renderDashboard();
 }
 
 function createId() {
@@ -860,6 +903,7 @@ function createCreditSection() {
   const dateField = byId('date');
   const addPurchase = byId('open-purchase');
   let loadFailed = false;
+  let storageSnapshot = null;
   let cards = load();
   let cardId = null;
   let editing = false;
@@ -879,9 +923,7 @@ function createCreditSection() {
     let selected = [];
     let version = 0;
 
-    function fold(text) {
-      return text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim().replace(/\s+/g, ' ');
-    }
+    const fold = foldImportText;
 
     function tokenize(text, delimiter) {
       const rows = [];
@@ -993,6 +1035,9 @@ function createCreditSection() {
       }
       const imported = new Set(card.purchases.map((purchase) => purchase.csvKey).filter(Boolean));
       const manual = invoiceLines(card, month.value).filter(({ purchase }) => !purchase.csvKey);
+      const activeCategories = categoriesFor('expense');
+      const categories = new Map(activeCategories.map((category) => [fold(category.name), category]));
+      const remembered = rememberedCategories(activeCategories);
       let duplicates = 0;
       let review = 0;
       for (const item of report.rows) {
@@ -1007,12 +1052,14 @@ function createCreditSection() {
         checkbox.type = 'checkbox';
         checkbox.checked = !suspect;
         const detail = node('span', '');
+        const savedCategory = remembered.get(merchantKey(item.name, item.part));
+        const category = savedCategory === undefined ? categories.get(fold(item.category)) : savedCategory;
         detail.append(node('strong', '', item.name), node('small', '',
-          [readableDate(item.date), item.category, suspect ? 'Possível duplicata: confira antes de marcar.' : ''].filter(Boolean).join(' · ')));
+          [readableDate(item.date), category?.name, suspect ? 'Possível duplicata: confira antes de marcar.' : ''].filter(Boolean).join(' · ')));
         label.append(checkbox, detail, node('strong', 'credit-purchase-value', formatCurrency(item.cents)));
         row.append(label);
         list.append(row);
-        selected.push({ item, key, checkbox });
+        selected.push({ item, key, checkbox, category });
         checkbox.addEventListener('change', updateSelection);
       }
       notice.textContent = [
@@ -1088,14 +1135,12 @@ function createCreditSection() {
       const card = cardInView();
       if (!card || !validMonth(month.value)) return;
       const existing = new Set(card.purchases.map((purchase) => purchase.csvKey).filter(Boolean));
-      const categories = new Map(categoriesFor('expense').map((item) => [fold(item.name), item]));
       const additions = selected.filter(({ checkbox, key }) => checkbox.checked && !existing.has(key))
-        .map(({ item, key }) => {
-          const category = categories.get(fold(item.category));
-          return { id: createId(), name: item.name.slice(0, 80), date: item.date, cents: item.cents,
-            firstMonth: month.value, installments: 1, category: category?.name ?? null,
-            categoryId: category?.id ?? null, usesCategoryName: false, csvKey: key, csvPart: item.part };
-        });
+        .map(({ item, key, category }) => ({
+          id: createId(), name: item.name, csvDescription: item.name, csvDate: item.date, date: item.date, cents: item.cents,
+          firstMonth: month.value, installments: 1, category: category?.name ?? null,
+          categoryId: category?.id ?? null, usesCategoryName: false, csvKey: key, csvPart: item.part,
+        }));
       if (!additions.length) return;
       const updated = { ...card, purchases: [...card.purchases, ...additions] };
       if (!save(cards.map((entry) => entry.id === card.id ? updated : entry))) {
@@ -1113,7 +1158,8 @@ function createCreditSection() {
 
   function load() {
     try {
-      const value = JSON.parse(localStorage.getItem(storageKey) ?? '[]');
+      storageSnapshot = localStorage.getItem(storageKey);
+      const value = JSON.parse(storageSnapshot ?? '[]');
       if (!Array.isArray(value) || !value.every(validCard) ||
           new Set(value.map((card) => card.id)).size !== value.length) {
         throw new Error('Formato de cartões inválido');
@@ -1153,14 +1199,18 @@ function createCreditSection() {
 
   function save(next) {
     try {
-      if (loadFailed) throw new Error('Cartões não carregados');
-      localStorage.setItem(storageKey, JSON.stringify(next));
+      if (loadFailed || localStorage.getItem(storageKey) !== storageSnapshot) {
+        throw new Error('Recarregue os cartões antes de salvar');
+      }
+      const serialized = JSON.stringify(next);
+      localStorage.setItem(storageKey, serialized);
+      storageSnapshot = serialized;
     } catch {
       status.textContent = 'Não foi possível salvar. Seus cartões e compras não foram alterados.';
       return false;
     }
     cards = next;
-    renderDashboard();
+    render();
     return true;
   }
 
@@ -1207,6 +1257,56 @@ function createCreditSection() {
     return dueMonth ? dueMonth + '-' + String(closingDay(dueMonth, card.dueDay)).padStart(2, '0') : null;
   }
 
+  function invoiceAccountingDate(card, month) {
+    return invoiceDueDate(card, month) ?? month + '-' + String(closingDay(month, card.closeDay)).padStart(2, '0');
+  }
+
+  function matchingPayments() {
+    const payments = expenses.filter(isInvoicePayment);
+    const candidates = new Map();
+    const invoiceCounts = new Map();
+    const windowMs = 10 * 24 * 60 * 60 * 1000;
+    for (const payment of payments) {
+      const date = Date.parse(payment.date);
+      const month = payment.date.slice(0, 7);
+      const months = [-2, -1, 0, 1].map((offset) => monthAt(month, offset)).filter(Boolean);
+      const matches = [];
+      for (const card of cards) {
+        for (const closingMonth of months) {
+          const dueDate = invoiceAccountingDate(card, closingMonth);
+          if (Math.abs(Date.parse(dueDate) - date) > windowMs) continue;
+          if (invoiceTotal(invoiceLines(card, closingMonth)) !== payment.cents) continue;
+          const key = card.id + '/' + closingMonth;
+          matches.push({ key, card, closingMonth, payment });
+          invoiceCounts.set(key, (invoiceCounts.get(key) ?? 0) + 1);
+        }
+      }
+      candidates.set(payment.id, matches);
+    }
+    return [...candidates.values()].flatMap((matches) =>
+      matches.length === 1 && invoiceCounts.get(matches[0].key) === 1 ? matches : []);
+  }
+
+  function linkedInvoices() {
+    return new Map(matchingPayments().map(({ payment, card, closingMonth }) =>
+      [payment.id, 'Fatura de ' + card.name + ' · ' + monthLabelFor(closingMonth)]));
+  }
+
+  function merchantKey(name, part) {
+    const text = foldImportText(name);
+    return part ? text.replace(/(?:\s*[-–]\s*)?(?:parcela\s+)?\d+\s*\/\s*\d+$/, '').trim() : text;
+  }
+
+  function rememberedCategories(activeCategories) {
+    const choices = cards.flatMap((card) => card.purchases).filter((purchase) => purchase.categoryChosen)
+      .sort((a, b) => a.categoryChosen - b.categoryChosen);
+    const active = new Map(activeCategories.map((category) => [category.id, category]));
+    return new Map(choices.map((purchase) => [
+      merchantKey(purchase.csvDescription ?? purchase.name, purchase.csvPart),
+      purchase.categoryId ? active.get(purchase.categoryId) : null,
+    ]));
+  }
+
   function paymentState(card, month, total, dueDate) {
     const payment = card.paidInvoices?.[month];
     if (payment) return payment.cents === total ? 'paid' : 'review';
@@ -1214,7 +1314,8 @@ function createCreditSection() {
     return dueDate && dueDate < formatLocalDate() ? 'overdue' : 'unpaid';
   }
 
-  function dashboardInvoice(card) {
+  function dashboardInvoice(card, linkedMonths = new Set(matchingPayments()
+    .filter((match) => match.card.id === card.id).map((match) => match.closingMonth))) {
     const current = currentInvoice(card);
     const pastTotals = new Map();
     for (const purchase of card.purchases) {
@@ -1230,7 +1331,8 @@ function createCreditSection() {
       if (month < current && !pastTotals.has(month)) pastTotals.set(month, 0);
     }
     // Não esconda uma fatura fechada e ainda pendente ao mudar o ciclo.
-    return [...pastTotals].filter(([month, total]) => card.paidInvoices?.[month]?.cents !== total)
+    return [...pastTotals].filter(([month, total]) =>
+      !linkedMonths.has(month) && card.paidInvoices?.[month]?.cents !== total)
       .map(([month]) => month).sort()[0] ?? current;
   }
 
@@ -1240,14 +1342,17 @@ function createCreditSection() {
     const payment = card.paidInvoices?.[invoiceMonth];
     const state = paymentState(card, invoiceMonth, total, dueDate);
     const label = byId('invoice-payment');
-    label.setAttribute('data-state', state);
-    label.textContent = state === 'paid' ? 'Paga em ' + readableDate(payment.paidOn) :
+    const linked = matchingPayments().find((match) => match.card.id === card.id && match.closingMonth === invoiceMonth);
+    label.setAttribute('data-state', linked ? 'paid' : state);
+    label.textContent = linked ? 'Paga pelo extrato em ' + readableDate(linked.payment.date) :
+      state === 'paid' ? 'Paga em ' + readableDate(payment.paidOn) :
       state === 'review' ? 'O valor mudou desde a marcação de pagamento (' + formatCurrency(payment.cents) + '). Desmarque e confira a fatura.' :
       state === 'overdue' ? 'Vencida · pagamento não marcado' :
       state === 'unpaid' ? 'Pagamento não marcado' : 'Sem valor a pagar';
     const button = byId('toggle-paid');
     button.textContent = payment ? 'Desmarcar pagamento' : 'Marcar como paga';
-    button.disabled = !total && !payment;
+    button.hidden = Boolean(linked);
+    button.disabled = Boolean(linked) || (!total && !payment);
   }
 
   function togglePayment() {
@@ -1319,11 +1424,13 @@ function createCreditSection() {
       cardsList.append(starter);
       return;
     }
+    const linked = matchingPayments();
     for (const card of cards) {
-      const month = dashboardInvoice(card);
+      const linkedMonths = new Set(linked.filter((match) => match.card.id === card.id).map((match) => match.closingMonth));
+      const month = dashboardInvoice(card, linkedMonths);
       const total = invoiceTotal(invoiceLines(card, month));
       const dueDate = invoiceDueDate(card, month);
-      const state = paymentState(card, month, total, dueDate);
+      const state = linkedMonths.has(month) ? 'paid' : paymentState(card, month, total, dueDate);
       const tile = node('a', 'credit-tile');
       tile.href = '#cartao/' + card.id;
       const icon = node('span', 'credit-tile-icon');
@@ -1404,14 +1511,18 @@ function createCreditSection() {
     const extra = purchase.csvKey ? [
       ['Fatura importada', monthLabelFor(purchase.firstMonth)],
       ['Origem', purchase.csvPart ? 'CSV · Parcela ' + purchase.csvPart : 'CSV da fatura'],
+      ['Descrição no CSV', purchase.csvDescription ?? purchase.name],
+      ['Data no CSV', readableDate(purchase.csvDate ?? purchase.date)],
     ] : invoice ? [
-      ['Fatura', monthLabelFor(invoiceMonth)],
+      ['Fatura', monthLabelFor(invoice.month)],
       ['Nesta fatura', formatCurrency(invoice.cents)],
       ['Parcelamento', purchase.installments > 1 ? (invoice.index + 1) + ' de ' + purchase.installments : 'À vista'],
     ] : [
       ['Primeira fatura', monthLabelFor(purchase.firstMonth)],
       ['Parcelamento', purchase.installments > 1 ? purchase.installments + ' parcelas' : 'À vista'],
     ];
+    const allocation = { self: 'Pessoal · você', partner: 'Pessoal · sua esposa', shared: 'Compartilhada · 50/50' };
+    extra.push(['Divisão', allocation[purchase.allocation] ?? 'A definir']);
 
     recordDetails.open({
       ...purchase, name, category, card: true, type: 'expense', context: card.name, extra,
@@ -1419,12 +1530,17 @@ function createCreditSection() {
         const firstMonth = (purchase.csvKey && validDate(fields.date)) || fields.date === purchase.date ? purchase.firstMonth :
           validDate(fields.date) ? firstInvoiceMonth(fields.date, card.closeDay) : null;
         const updated = { ...purchase, ...fields, firstMonth };
+        if (purchase.csvKey) {
+          updated.csvDescription = purchase.csvDescription ?? purchase.name;
+          updated.csvDate = purchase.csvDate ?? purchase.date;
+          if (fields.categoryId !== purchase.categoryId) updated.categoryChosen = Date.now();
+        }
         if (!validPurchase(updated)) return 'Confira a data, o valor e o número de parcelas.';
         const updatedCard = { ...card, purchases: card.purchases.map((item) => item.id === purchase.id ? updated : item) };
         if (!save(cards.map((item) => item.id === card.id ? updatedCard : item))) {
           return 'Não foi possível salvar a alteração neste navegador.';
         }
-        if (invoice) {
+        if (invoice?.inCardView) {
           invoiceMonth = monthAt(firstMonth, Math.min(invoice.index, fields.installments - 1));
           renderInvoice(updatedCard);
           status.textContent = 'Compra atualizada nas faturas.';
@@ -1436,7 +1552,7 @@ function createCreditSection() {
         if (!save(cards.map((item) => item.id === card.id ? updated : item))) {
           return 'Não foi possível excluir a compra neste navegador.';
         }
-        if (invoice) {
+        if (invoice?.inCardView) {
           renderInvoice(updated);
           status.textContent = 'Compra excluída de todas as faturas.';
         }
@@ -1472,7 +1588,7 @@ function createCreditSection() {
       detail.append(node('strong', '', description), node('small', '', meta.join(' · ')));
       const line = recordTrigger(purchase.id, 'credit-purchase-line');
       line.addEventListener('click', () => openCardPurchase(card, purchase, {
-        invoice: { cents, index },
+        invoice: { cents, index, month: invoiceMonth, inCardView: true },
         restoreFocus: () => focusRecord(list, purchase.id, addPurchase),
       }));
       line.append(detail, node('strong', 'credit-purchase-value', formatCurrency(cents)), recordChevron());
@@ -1600,24 +1716,36 @@ function createCreditSection() {
     byId('toggle-paid').addEventListener('click', togglePayment);
   }
 
-  function statisticsPurchases() {
+  function monthlyPurchases(month) {
     if (loadFailed) return null;
-    return cards.flatMap((card) => card.purchases.map((purchase) => {
-      const category = categoryForMovement({ ...purchase, type: 'expense' });
-      return {
-        id: card.id + '/' + purchase.id,
-        name: purchase.usesCategoryName ? category || purchase.name : purchase.name,
-        date: purchase.date,
-        cents: purchase.cents,
-        category,
-        categoryId: purchase.categoryId ?? (purchase.category ? legacyCategoryId(purchase.category) : null),
-        cardName: card.name,
-        open: (actions) => openCardPurchase(card, purchase, actions),
-      };
+    const previous = monthAt(month, -1);
+    return cards.flatMap((card) => [previous, month].filter(Boolean).flatMap((closingMonth) => {
+      const date = invoiceAccountingDate(card, closingMonth);
+      if (date.slice(0, 7) !== month) return [];
+      return invoiceLines(card, closingMonth).map(({ purchase, index, cents }) => {
+        const category = categoryForMovement({ ...purchase, type: 'expense' });
+        const part = purchase.csvPart ?? (purchase.installments > 1 ? (index + 1) + '/' + purchase.installments : null);
+        return {
+          id: card.id + '/' + purchase.id + '/' + closingMonth,
+          type: 'expense',
+          name: purchase.usesCategoryName ? category || purchase.name : purchase.name,
+          date,
+          purchaseDate: purchase.date,
+          cents,
+          category,
+          categoryId: purchase.categoryId ?? (purchase.category ? legacyCategoryId(purchase.category) : null),
+          cardName: card.name,
+          part: part ? 'Parcela ' + part : '',
+          allocation: purchase.allocation,
+          open: (actions) => openCardPurchase(card, purchase, {
+            ...actions, invoice: { index, cents, month: closingMonth },
+          }),
+        };
+      });
     }));
   }
 
-  return { setup, renderPage, renderDashboard, statisticsPurchases };
+  return { setup, renderPage, renderDashboard, monthlyPurchases, linkedInvoices };
 }
 
 function createRecordDetails() {
@@ -1684,7 +1812,7 @@ function createRecordDetails() {
     const stillActive = categories.some((item) => item.id === record.categoryId);
     if (record.category && !stillActive) choice('preserve-category', record.category + ' (inativa)');
     categorySelect.value = stillActive ? record.categoryId : record.category ? 'preserve-category' : '';
-    nameInput.maxLength = record.bankId ? 240 : 80;
+    nameInput.maxLength = record.csvKey ? 300 : record.bankId ? 240 : 80;
     nameInput.value = record.usesCategoryName ? '' : record.name;
     byId('amount').value = String(Math.floor(record.cents / 100)) + ',' + String(record.cents % 100).padStart(2, '0');
     byId('date').value = record.date;
@@ -1693,6 +1821,8 @@ function createRecordDetails() {
     byId('installments-field').hidden = !record.card || Boolean(record.csvKey);
     installmentsInput.disabled = !record.card || Boolean(record.csvKey);
     installmentsInput.value = String(record.installments ?? 1);
+    byId('allocation-field').hidden = !record.card;
+    byId('allocation').value = record.allocation ?? '';
     show('edit');
     nameInput.focus();
   }
@@ -1729,7 +1859,9 @@ function createRecordDetails() {
       installmentsInput.focus();
       return;
     }
-    const error = record.save({ name, category, categoryId, cents, date, installments, usesCategoryName: !typed });
+    const fields = { name, category, categoryId, cents, date, installments, usesCategoryName: !typed };
+    if (record.card) fields.allocation = byId('allocation').value || null;
+    const error = record.save(fields);
     if (error) {
       notice.textContent = error;
     } else {
@@ -1972,11 +2104,7 @@ function createStatisticsSection() {
   const next = byId('next');
   const groups = new Map();
   let month = currentMonth();
-  const budgets = createBudgetSection(() => {
-    const manual = readExpenses(false);
-    const credit = readExpenses(true);
-    return manual === null || credit === null ? null : manual.concat(credit);
-  });
+  const budgets = createBudgetSection(() => readExpenses('all'));
 
   function currentMonth() {
     return formatLocalDate().slice(0, 7);
@@ -1990,10 +2118,11 @@ function createStatisticsSection() {
     return String(nextYear).padStart(4, '0') + '-' + String(total % 12 + 1).padStart(2, '0');
   }
 
-  function readExpenses(useCredit) {
-    if (useCredit) return creditSection.statisticsPurchases();
+  function readExpenses(kind) {
+    const credit = kind === 'account' ? [] : creditSection.monthlyPurchases(month);
+    if (kind === 'credit' || credit === null) return credit;
     if (storageLoadFailed) return null;
-    return expenses.filter((expense) => !isIncome(expense)).map((expense) => ({
+    const account = expenses.filter((expense) => !isIncome(expense) && !isInvoicePayment(expense)).map((expense) => ({
       id: expense.id,
       name: displayDescription(expense),
       date: expense.date,
@@ -2002,6 +2131,7 @@ function createStatisticsSection() {
       categoryId: expense.categoryId ?? (expense.category ? legacyCategoryId(expense.category) : null),
       open: (actions) => openExpenseDetails(expense, actions),
     }));
+    return account.concat(credit);
   }
 
   function addToGroup(totals, name, record) {
@@ -2062,7 +2192,7 @@ function createStatisticsSection() {
       const row = element('li', 'insights-entry');
       const button = recordTrigger(record.id, 'insights-entry-button');
       const detail = element('span', 'insights-entry-detail');
-      const meta = [readableDate(record.date).slice(0, 5), record.category || 'Sem categoria', record.cardName]
+      const meta = [readableDate(record.purchaseDate ?? record.date).slice(0, 5), record.category || 'Sem categoria', record.cardName, record.part]
         .filter(Boolean).join(' · ');
       detail.append(element('strong', '', record.name), element('small', '', meta));
       button.append(detail, element('strong', 'insights-entry-value', formatCurrency(record.cents)), recordChevron());
@@ -2133,14 +2263,15 @@ function createStatisticsSection() {
       ? [...groups].filter(([, group]) => group.panel.open).map(([id]) => id)
       : []);
     groups.clear();
-    const useCredit = source.value === 'credit';
-    const records = readExpenses(useCredit);
+    const records = readExpenses(source.value);
     monthHeading.textContent = monthFormatter.format(new Date(month + '-15T12:00:00'));
     previous.disabled = !offsetMonth(-1);
     next.disabled = !offsetMonth(1);
-    byId('note').textContent = useCredit
-      ? 'Compras manuais entram pelo total na data da compra. Importadas entram pelo valor e data do CSV. Para ver o mês de fechamento, abra a fatura.'
-      : 'Só despesas registradas na tela inicial. Entradas e compras do cartão não entram neste total.';
+    byId('note').textContent = {
+      all: 'Despesas da conta e compras do cartão no mês da fatura.',
+      account: 'Despesas da conta na data do lançamento.',
+      credit: 'Compras agrupadas pelo vencimento da fatura ou pelo fechamento quando o vencimento não estiver cadastrado.',
+    }[source.value];
     byId('status').textContent = records === null
       ? 'Não consegui carregar esses gastos neste navegador. O total não foi calculado.' : message;
     byId('content').hidden = records === null;
@@ -2416,9 +2547,7 @@ function createStatementImport() {
     return tx.type + ':' + name;
   }
 
-  function fold(text) {
-    return text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim().replace(/\s+/g, ' ');
-  }
+  const fold = foldImportText;
 
   function tokenize(text, delimiter) {
     const rows = [];
@@ -2526,8 +2655,8 @@ function createStatementImport() {
 
   function riskOfDuplicate(tx) {
     const bankText = fold(tx.name);
-    if (/^(?:pagamento (?:de|da) fatura|pagamento de cartao|aplicacao (?:rdb|em rdb)|resgate (?:rdb|de rdb))\b/.test(bankText)) {
-      return 'Confira se é pagamento de fatura ou movimentação entre seus saldos.';
+    if (/^(?:aplicacao (?:rdb|em rdb)|resgate (?:rdb|de rdb))\b/.test(bankText)) {
+      return 'Confira se é uma movimentação entre seus saldos.';
     }
     const match = expenses.some((item) => !item.bankId && item.date === tx.date && (isIncome(item) ? 'income' : 'expense') === tx.type && item.cents === tx.cents);
     return match ? 'Pode já estar no histórico. Confira antes de marcar.' : '';
@@ -2535,10 +2664,10 @@ function createStatementImport() {
 
   function updateTotal() {
     const picked = choices.filter(({ box }) => box.checked);
-    const totals = { income: 0, expense: 0 };
-    for (const { tx } of picked) totals[tx.type] += tx.cents;
+    const totals = { income: 0, expense: 0, payment: 0 };
+    for (const { tx } of picked) totals[tx.invoicePayment ? 'payment' : tx.type] += tx.cents;
     byId('total').textContent = picked.length + ' selecionadas · Entradas ' + formatCurrency(totals.income) +
-      ' · Despesas ' + formatCurrency(totals.expense);
+      ' · Despesas ' + formatCurrency(totals.expense) + ' · Pagamentos de fatura ' + formatCurrency(totals.payment);
     save.disabled = storageLoadFailed || picked.length === 0;
   }
 
@@ -2560,6 +2689,7 @@ function createStatementImport() {
       if (seen.has(row.bankId)) { skipped.duplicate++; continue; }
       seen.add(row.bankId);
       const tx = { ...row, type: row.amount > 0 ? 'income' : 'expense', cents: Math.abs(row.amount) };
+      tx.invoicePayment = isInvoicePayment({ ...tx, desc: tx.name });
       const flag = riskOfDuplicate(tx);
       if (flag) skipped.review++;
       const li = document.createElement('li');
@@ -2572,7 +2702,8 @@ function createStatementImport() {
       box.type = 'checkbox';
       box.checked = !flag;
       title.textContent = tx.name;
-      meta.textContent = readableDate(tx.date) + ' · ' + (tx.type === 'income' ? 'Entrada' : 'Despesa') + (flag ? ' · ' + flag : '');
+      const typeLabel = tx.invoicePayment ? 'Pagamento de fatura' : tx.type === 'income' ? 'Entrada' : 'Despesa';
+      meta.textContent = readableDate(tx.date) + ' · ' + typeLabel + (flag ? ' · ' + flag : '');
       amount.className = tx.type === 'income' ? 'value value-income' : 'value';
       amount.textContent = (tx.type === 'income' ? '+ ' : '− ') + formatCurrency(tx.cents);
       info.append(title, meta);
@@ -2688,6 +2819,7 @@ function createStatementImport() {
         id: createId(), bankId: tx.bankId, type: tx.type, date: tx.date, cents: tx.cents,
         desc: tx.name.slice(0, 240), category: chosen?.name ?? null,
         categoryId: chosen?.id ?? null, usesCategoryName: false,
+        ...(tx.invoicePayment ? { invoicePayment: true } : {}),
       };
     });
     if (!added.length) {
@@ -2719,9 +2851,11 @@ function createStatementImport() {
     render();
     close();
     const income = added.filter(isIncome).reduce((sum, item) => sum + item.cents, 0);
-    const expense = added.filter((item) => !isIncome(item)).reduce((sum, item) => sum + item.cents, 0);
+    const expense = added.filter((item) => !isIncome(item) && !isInvoicePayment(item)).reduce((sum, item) => sum + item.cents, 0);
+    const payments = added.filter(isInvoicePayment).reduce((sum, item) => sum + item.cents, 0);
     statusMessage.textContent = 'Extrato importado: ' + added.length + ' movimentações. Entradas importadas: ' +
       formatCurrency(income) + '. Despesas importadas: ' + formatCurrency(expense) +
+      '. Pagamentos de fatura: ' + formatCurrency(payments) +
       '. O resumo mostra ' + monthLabel.textContent + '.' +
       (rulesFailed ? ' Não foi possível salvar as regras de categoria.' : '');
     open.focus();

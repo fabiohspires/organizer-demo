@@ -49,7 +49,8 @@
             <div><span>Entradas do mês</span><strong id="income-total">R$ 0,00</strong></div>
             <div><span>Despesas do mês</span><strong id="total">R$ 0,00</strong></div>
           </div>
-          <p class="hint summary-note">Saldo anterior + entradas − despesas. Compras do cartão ficam nas faturas.</p>
+          <p class="hint summary-note">O saldo acompanha o extrato da conta. As despesas incluem as compras do cartão no mês de vencimento da fatura.</p>
+          <p class="hint summary-note" id="credit-shares" hidden></p>
         </section>
 
         <div class="actions" aria-label="Tipo de lançamento">
@@ -107,7 +108,7 @@
             </div>
             <p class="notice" id="statement-status" role="status"></p>
             <div id="statement-preview" hidden>
-              <p class="hint">Revise as categorias em branco. Confira transferências, pagamentos de fatura e possíveis duplicatas antes de selecionar.</p>
+              <p class="hint">Revise as categorias e confira as movimentações antes de importar. Pagamentos de fatura reconhecidos entram como saídas da conta.</p>
               <ul id="statement-list" class="statement-list" aria-label="Movimentações encontradas"></ul>
               <p id="statement-total" role="status"></p>
             </div>
@@ -154,6 +155,7 @@
             <option value="all">Todos</option>
             <option value="income">Entradas</option>
             <option value="expense">Despesas</option>
+            <option value="payment">Pagamentos de fatura</option>
           </select>
             </div>
           </div>
@@ -357,7 +359,8 @@
         <div class="insights-source">
           <label for="stats-source">Quais gastos mostrar?</label>
           <select id="stats-source" aria-describedby="stats-note">
-            <option value="account">Despesas da tela inicial</option>
+            <option value="all">Conta e cartão</option>
+            <option value="account">Despesas da conta</option>
             <option value="credit">Compras no cartão</option>
           </select>
           <p class="hint" id="stats-note"></p>
@@ -467,6 +470,15 @@
           <input id="record-installments" type="number" min="1" max="60" step="1" value="1" required disabled>
           <p class="hint">Use 1 para compra à vista. Alterar a compra atualiza suas parcelas nas faturas.</p>
         </div>
+        <div id="record-allocation-field" hidden>
+          <label for="record-allocation">Divisão da compra</label>
+          <select id="record-allocation">
+            <option value="">A definir</option>
+            <option value="self">Pessoal · você</option>
+            <option value="partner">Pessoal · sua esposa</option>
+            <option value="shared">Compartilhada · 50/50</option>
+          </select>
+        </div>
         <div class="record-actions">
           <button type="submit" class="secondary-button">Salvar alterações</button>
           <button type="button" id="record-cancel-edit">Cancelar edição</button>
@@ -481,6 +493,6 @@
       </div>
     </dialog>
 
-    <script src="./script.js?v=estatisticas-categorias-1"></script>
+    <script src="./script.js?v=cartao-detalhado-1"></script>
   </body>
 </html>
