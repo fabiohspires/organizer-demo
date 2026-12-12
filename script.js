@@ -105,16 +105,40 @@ function addHousingGroup(catalog) {
   ] };
 }
 
+function groupDefaultCategories(catalog) {
+  const groups = [
+    ['expense', 'Moradia', ['Internet e telefone']],
+    ['expense', 'Alimentação', ['Mercado']],
+    ['income', 'Rendimentos', ['Salário', 'Renda extra']],
+  ];
+  const result = { ...catalog };
+  for (const [type, name, children] of groups) {
+    const current = result[type];
+    const ids = new Set(children.map(legacyCategoryId));
+    const eligible = (item) => !item.archived && item.parentId === undefined && ids.has(item.id) &&
+      children.includes(item.name) && !current.some((child) => child.parentId === item.id);
+    if (!current.some(eligible)) continue;
+    const existing = current.find((item) => categoryCollator.compare(item.name, name) === 0);
+    if (existing?.archived || existing?.parentId) continue;
+    const group = existing ?? { id: 'group:' + name, name, archived: false };
+    result[type] = [
+      ...(existing ? [] : [group]),
+      ...current.map((item) => eligible(item) ? { ...item, parentId: group.id } : item),
+    ];
+  }
+  return result;
+}
+
 function loadCategoryCatalog() {
   try {
     const raw = JSON.parse(localStorage.getItem(CATEGORY_STORAGE_KEY) ?? '{}');
-    if ([2, 3].includes(raw?.version) && isValidCategoryList(raw.income) && isValidCategoryList(raw.expense)) {
+    if ([2, 3, 4].includes(raw?.version) && isValidCategoryList(raw.income) && isValidCategoryList(raw.expense)) {
       const catalog = { income: raw.income, expense: raw.expense };
-      return raw.version === 2 ? addHousingGroup(catalog) : catalog;
+      return raw.version === 4 ? catalog : groupDefaultCategories(raw.version === 2 ? addHousingGroup(catalog) : catalog);
     }
     if (raw && typeof raw === 'object' && !Array.isArray(raw) && !('version' in raw) &&
         ['income', 'expense'].every((type) => !(type in raw) || Array.isArray(raw[type]))) {
-      return addHousingGroup(defaultCategoryCatalog(raw));
+      return groupDefaultCategories(addHousingGroup(defaultCategoryCatalog(raw)));
     }
     throw new Error('Formato de categorias inválido');
   } catch {
@@ -157,7 +181,7 @@ function applyCategoryChange(type, nextList, message, focusId) {
   const next = { ...categoryCatalog, [type]: nextList };
   try {
     if (categoryLoadFailed) throw new Error('Categorias não carregadas');
-    localStorage.setItem(CATEGORY_STORAGE_KEY, JSON.stringify({ version: 3, ...next }));
+    localStorage.setItem(CATEGORY_STORAGE_KEY, JSON.stringify({ version: 4, ...next }));
   } catch {
     categoryStatus.textContent = 'Não foi possível salvar as categorias neste navegador.';
     return false;
@@ -335,6 +359,24 @@ function renderCategories(focusType, focusId) {
     focused?.focus();
   }
 }
+
+const createCategoryButton = document.getElementById('create-category');
+const createSubcategoryButton = document.getElementById('create-subcategory');
+
+function openCategoryForm(isSubcategory) {
+  categoryForm.hidden = false;
+  createCategoryButton.setAttribute('aria-expanded', String(!isSubcategory));
+  createSubcategoryButton.setAttribute('aria-expanded', String(isSubcategory));
+  document.getElementById('new-category-parent-field').hidden = !isSubcategory;
+  newCategoryParent.required = isSubcategory;
+  newCategoryParent.value = '';
+  newCategoryName.placeholder = isSubcategory ? 'Ex.: Aluguel' : 'Ex.: Moradia';
+  categoryStatus.textContent = '';
+  newCategoryName.focus();
+}
+
+createCategoryButton?.addEventListener('click', () => openCategoryForm(false));
+createSubcategoryButton?.addEventListener('click', () => openCategoryForm(true));
 
 function saveNewCategory(event) {
   event.preventDefault();
