@@ -194,7 +194,11 @@
         <div class="settings-section">
           <h2>Categorias</h2>
           <p class="hint">Crie uma categoria principal ou selecione uma categoria existente para criar uma subcategoria. Use Editar para mover uma categoria existente.</p>
-          <form id="category-form">
+          <div class="category-actions">
+            <button type="button" class="secondary-button" id="create-category" aria-controls="category-form" aria-expanded="false">Nova categoria</button>
+            <button type="button" class="secondary-button" id="create-subcategory" aria-controls="category-form" aria-expanded="false">Nova subcategoria</button>
+          </div>
+          <form id="category-form" hidden>
             <div class="grid">
               <div>
                 <label for="new-category-type">Tipo</label>
@@ -208,7 +212,7 @@
                 <input id="new-category-name" maxlength="40" required placeholder="Ex.: Moradia">
               </div>
             </div>
-            <div>
+            <div id="new-category-parent-field" hidden>
               <label for="new-category-parent">Categoria principal</label>
               <select id="new-category-parent"><option value="">Nenhuma (categoria principal)</option></select>
             </div>
@@ -477,6 +481,6 @@
       </div>
     </dialog>
 
-    <script src="./script.js?v=subcategorias-1"></script>
+    <script src="./script.js?v=tipos-de-gasto-1"></script>
   </body>
 </html>
