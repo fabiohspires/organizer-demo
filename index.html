@@ -75,10 +75,18 @@
             <input id="desc" maxlength="80" placeholder="Ex.: Conta de luz">
 
             <div class="category-field" id="category-field">
-              <label for="category">Classificação</label>
+              <label for="category">Classificação (classe)</label>
               <select id="category" aria-describedby="category-examples">
-                <option value="">Selecione uma classificação</option>
+                <option value="">Selecione uma classe</option>
               </select>
+              <div id="category-species-field" hidden>
+                <label for="category-species">Espécie</label>
+                <select id="category-species"></select>
+              </div>
+              <div id="category-subclass-field" hidden>
+                <label for="category-subclass">Subclasse</label>
+                <select id="category-subclass"></select>
+              </div>
               <p class="hint" id="category-examples">Informe o nome ou selecione uma classificação.</p>
             </div>
 
@@ -302,8 +310,16 @@
             <h2>Nova compra</h2>
             <label for="credit-purchase-name">Nome da despesa</label>
             <input id="credit-purchase-name" maxlength="80" placeholder="Ex.: Compras do mês">
-            <label for="credit-purchase-category">Classificação</label>
+            <label for="credit-purchase-category">Classificação (classe)</label>
             <select id="credit-purchase-category"></select>
+            <div id="credit-purchase-species-field" hidden>
+              <label for="credit-purchase-species">Espécie</label>
+              <select id="credit-purchase-species"></select>
+            </div>
+            <div id="credit-purchase-subclass-field" hidden>
+              <label for="credit-purchase-subclass">Subclasse</label>
+              <select id="credit-purchase-subclass"></select>
+            </div>
             <p class="hint">Informe um nome ou escolha uma classificação.</p>
             <div class="grid">
               <div><label for="credit-amount">Valor total (R$)</label><input id="credit-amount" inputmode="decimal" maxlength="13" required placeholder="0,00"></div>
@@ -508,6 +524,6 @@
     </dialog>
 
     <script defer src="./demo-database-config.js?v=1"></script>
-    <script defer src="./demo-cloud.js?v=1"></script>
+    <script defer src="./demo-cloud.js?v=2"></script>
   </body>
 </html>
