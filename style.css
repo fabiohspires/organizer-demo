@@ -638,3 +638,7 @@ ul { list-style: none; padding: 0; margin: 0; }
     padding: 0.45rem;
   }
 }
+
+.classification-branch { margin-block-start: .5rem; }
+.classification-branch > summary { cursor: pointer; color: var(--accent); }
+.classification-branch > .category-list { margin-inline-start: .75rem; }
