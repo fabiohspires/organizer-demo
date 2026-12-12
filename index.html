@@ -193,7 +193,7 @@
         </section>
         <div class="settings-section">
           <h2>Categorias</h2>
-          <p class="hint">Crie, renomeie ou exclua categorias de entradas e despesas. Excluir uma categoria não apaga seus lançamentos.</p>
+          <p class="hint">Crie uma categoria principal ou selecione uma categoria existente para criar uma subcategoria. Use Editar para mover uma categoria existente.</p>
           <form id="category-form">
             <div class="grid">
               <div>
@@ -205,8 +205,12 @@
               </div>
               <div>
                 <label for="new-category-name">Nome da categoria</label>
-                <input id="new-category-name" maxlength="40" required placeholder="Ex.: Academia">
+                <input id="new-category-name" maxlength="40" required placeholder="Ex.: Moradia">
               </div>
+            </div>
+            <div>
+              <label for="new-category-parent">Categoria principal</label>
+              <select id="new-category-parent"><option value="">Nenhuma (categoria principal)</option></select>
             </div>
             <button class="secondary-button" type="submit">Salvar categoria</button>
           </form>
@@ -473,6 +477,6 @@
       </div>
     </dialog>
 
-    <script src="./script.js?v=limpar-extrato-1"></script>
+    <script src="./script.js?v=subcategorias-1"></script>
   </body>
 </html>
