@@ -644,3 +644,6 @@ ul { list-style: none; padding: 0; margin: 0; }
 .classification-toggle { color: var(--accent); text-align: left; }
 .classification-toggle::after { content: ' ▸'; }
 .classification-toggle[aria-expanded="true"]::after { content: ' ▾'; }
+
+.demo-cloud-panel { margin: 1rem auto; padding-inline: 1rem; max-width: 48rem; }
+.demo-cloud-panel .back-link { margin-inline-start: .5rem; }
