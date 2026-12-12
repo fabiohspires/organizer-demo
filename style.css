@@ -640,5 +640,7 @@ ul { list-style: none; padding: 0; margin: 0; }
 }
 
 .classification-branch { margin-block-start: .5rem; }
-.classification-branch > summary { cursor: pointer; color: var(--accent); }
-.classification-branch > .category-list { margin-inline-start: .75rem; }
+.classification-branch { margin-inline-start: .75rem; }
+.classification-toggle { color: var(--accent); text-align: left; }
+.classification-toggle::after { content: ' ▸'; }
+.classification-toggle[aria-expanded="true"]::after { content: ' ▾'; }
