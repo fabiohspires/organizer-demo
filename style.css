@@ -374,7 +374,7 @@ ul { list-style: none; padding: 0; margin: 0; }
 .insights-metrics strong { display: block; font-size: clamp(1rem, 5vw, 1.35rem); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .insights-metrics .insights-total { grid-column: 1 / -1; color: #fff; background: var(--bank); border-color: transparent; }
 .insights-total strong { font-size: clamp(1.4rem, 7vw, 2.25rem); }
-.insights-reports { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; margin-top: 1rem; }
+.insights-reports { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0.75rem; margin-top: 1rem; }
 .insights-report { padding: 0.7rem; border: 1px solid var(--border); border-radius: 13px; min-width: 0; }
 .insights-track { grid-column: 1 / -1; height: 0.35rem; border-radius: 99px; background: var(--accent-soft); overflow: hidden; }
 .insights-track span { display: block; width: var(--insights-width); height: 100%; border-radius: inherit; background: var(--accent); }
