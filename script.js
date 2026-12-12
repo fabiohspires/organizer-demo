@@ -91,40 +91,53 @@ function isValidCategoryList(list) {
     new Set(list.map((category) => category.id)).size === list.length;
 }
 
-function addHousingGroup(catalog) {
-  const expenses = catalog.expense;
-  const names = ['aluguel', 'agua', 'luz'];
-  const foldName = (name) => name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-  if (!expenses.some((item) => !item.archived && names.includes(foldName(item.name)))) return catalog;
-  const housing = expenses.find((item) => !item.archived && foldName(item.name) === 'moradia') ??
-    { id: 'group:moradia', name: 'Moradia', archived: false };
-  return { ...catalog, expense: [
-    ...(expenses.includes(housing) ? [] : [housing]),
-    ...expenses.map((item) => !item.archived && names.includes(foldName(item.name))
-      ? { ...item, parentId: housing.id } : item),
-  ] };
-}
-
-function groupDefaultCategories(catalog) {
-  const groups = [
-    ['expense', 'Moradia', ['Internet e telefone']],
-    ['expense', 'Alimentação', ['Mercado']],
-    ['income', 'Rendimentos', ['Salário', 'Renda extra']],
-  ];
-  const result = { ...catalog };
-  for (const [type, name, children] of groups) {
-    const current = result[type];
-    const ids = new Set(children.map(legacyCategoryId));
-    const eligible = (item) => !item.archived && item.parentId === undefined && ids.has(item.id) &&
-      children.includes(item.name) && !current.some((child) => child.parentId === item.id);
-    if (!current.some(eligible)) continue;
-    const existing = current.find((item) => categoryCollator.compare(item.name, name) === 0);
-    if (existing?.archived || existing?.parentId) continue;
-    const group = existing ?? { id: 'group:' + name, name, archived: false };
-    result[type] = [
-      ...(existing ? [] : [group]),
-      ...current.map((item) => eligible(item) ? { ...item, parentId: group.id } : item),
-    ];
+function seedClassification(catalog) {
+  const groups = {
+    expense: [
+      ['Moradia', ['Aluguel', 'Água', 'Luz', 'Gás', 'Condomínio', 'IPTU', 'Internet e telefone',
+        ['Manutenção', ['Reparos', 'Limpeza']]]],
+      ['Alimentação', [['Mercado', ['Mercearia', 'Hortifruti', 'Açougue', 'Padaria']], 'Restaurante', 'Refeições no trabalho']],
+      ['Fast food', ['Pizza', ['Lanche', ['Hambúrguer', 'Sanduíche', 'Salgado']], 'Açaí', 'Sorvete']],
+      ['Transporte', ['Combustível', 'Transporte público', 'Aplicativo de transporte', 'Estacionamento e pedágio',
+        ['Veículo', ['Manutenção do veículo', 'Seguro do veículo', 'IPVA e licenciamento']]]],
+      ['Saúde', [['Farmácia', ['Medicamentos', 'Higiene e cuidados']], 'Consultas', 'Exames', 'Plano de saúde', 'Odontologia']],
+      ['Compras em geral', [['Roupas', ['Vestuário', 'Calçados', 'Acessórios']], 'Eletrônicos', 'Itens para casa', 'Presentes']],
+      ['Serviços', [['Assinaturas', ['Streaming', 'Música', 'Aplicativos e software', 'Clubes']], 'Serviços avulsos']],
+      ['Educação', ['Mensalidade', 'Cursos', 'Livros e material escolar']],
+      ['Lazer', ['Cinema e eventos', 'Jogos', 'Passeios e viagens', 'Esporte e academia']],
+      ['Família e pets', ['Creche', 'Cuidados infantis', 'Ração', 'Veterinário']],
+      ['Despesas financeiras', ['Tarifas', 'Juros', 'Empréstimos', 'Impostos e taxas']],
+      ['Outros', ['Contas em geral', 'Doações', 'Imprevistos']],
+    ],
+    income: [
+      ['Rendimentos', ['Salário', 'Renda extra', 'Benefícios', 'Rendimentos de investimentos']],
+      ['Recebimentos', ['Reembolso', 'Transferência recebida', 'Outras entradas']],
+    ],
+  };
+  const result = {};
+  for (const [type, seeds] of Object.entries(groups)) {
+    const list = catalog[type].map((item) => ({ ...item }));
+    const attachSeeds = (nodes, parentId = null) => {
+      for (const seed of nodes) {
+        const [name, children = []] = Array.isArray(seed) ? seed : [seed];
+        const id = 'classification:' + JSON.stringify([parentId, name]);
+        const matching = list.find((item) => (item.parentId ?? null) === parentId &&
+          categoryCollator.compare(item.name, name) === 0);
+        const legacy = list.find((item) => item.id === legacyCategoryId(name));
+        const item = list.find((entry) => entry.id === id) ?? matching ?? legacy;
+        if (item) {
+          if (item.archived) continue;
+          if (item === legacy && item.parentId === undefined && parentId &&
+              !list.some((child) => child.parentId === item.id)) item.parentId = parentId;
+          attachSeeds(children, item.id);
+        } else {
+          list.push({ id, parentId, name, archived: false });
+          attachSeeds(children, id);
+        }
+      }
+    };
+    attachSeeds(seeds);
+    result[type] = list;
   }
   return result;
 }
@@ -132,18 +145,18 @@ function groupDefaultCategories(catalog) {
 function loadCategoryCatalog() {
   try {
     const raw = JSON.parse(localStorage.getItem(CATEGORY_STORAGE_KEY) ?? '{}');
-    if ([2, 3, 4].includes(raw?.version) && isValidCategoryList(raw.income) && isValidCategoryList(raw.expense)) {
+    if ([2, 3, 4, 5].includes(raw?.version) && isValidCategoryList(raw.income) && isValidCategoryList(raw.expense)) {
       const catalog = { income: raw.income, expense: raw.expense };
-      return raw.version === 4 ? catalog : groupDefaultCategories(raw.version === 2 ? addHousingGroup(catalog) : catalog);
+      return raw.version === 5 ? catalog : seedClassification(catalog);
     }
     if (raw && typeof raw === 'object' && !Array.isArray(raw) && !('version' in raw) &&
         ['income', 'expense'].every((type) => !(type in raw) || Array.isArray(raw[type]))) {
-      return groupDefaultCategories(addHousingGroup(defaultCategoryCatalog(raw)));
+      return seedClassification(defaultCategoryCatalog(raw));
     }
-    throw new Error('Formato de categorias inválido');
+    throw new Error('Formato de classificação inválido');
   } catch {
     categoryLoadFailed = true;
-    return defaultCategoryCatalog();
+    return seedClassification(defaultCategoryCatalog());
   }
 }
 
@@ -151,17 +164,30 @@ function categoriesFor(type) {
   return categoryCatalog[type].filter((category) => !category.archived);
 }
 
-function categoryPath(category, type) {
-  const parent = categoryCatalog[type].find((item) => item.id === category.parentId);
-  return parent ? parent.name + ' › ' + category.name : category.name;
+function categoryLineage(category, list) {
+  const path = [];
+  while (category && !path.some((item) => item.id === category.id)) {
+    path.unshift(category);
+    category = list.find((item) => item.id === category.parentId);
+  }
+  return path;
 }
 
-function fillParentOptions(select, type, excludedId) {
-  select.replaceChildren(new Option('Nenhuma (categoria principal)', ''));
-  const active = categoriesFor(type);
-  if (excludedId && active.some((item) => item.parentId === excludedId)) return;
-  for (const item of active) {
-    if (!item.parentId && item.id !== excludedId) select.add(new Option(item.name, item.id));
+function categoryPath(category, type) {
+  return categoryLineage(category, categoryCatalog[type]).map((item) => item.name).join(' › ');
+}
+
+function categoryDepth(category, type) {
+  return categoryLineage(category, categoryCatalog[type]).length - 1;
+}
+
+function fillParentOptions(select, type, depth) {
+  select.replaceChildren(new Option(depth === 2 ? 'Selecione uma classe' : 'Selecione uma espécie', ''));
+  if (!depth) return;
+  for (const item of categoriesFor(type)) {
+    if (categoryDepth(item, type) === depth - 1) {
+      select.add(new Option(categoryPath(item, type), item.id));
+    }
   }
 }
 
@@ -181,7 +207,7 @@ function applyCategoryChange(type, nextList, message, focusId) {
   const next = { ...categoryCatalog, [type]: nextList };
   try {
     if (categoryLoadFailed) throw new Error('Categorias não carregadas');
-    localStorage.setItem(CATEGORY_STORAGE_KEY, JSON.stringify({ version: 4, ...next }));
+    localStorage.setItem(CATEGORY_STORAGE_KEY, JSON.stringify({ version: 5, ...next }));
   } catch {
     categoryStatus.textContent = 'Não foi possível salvar as categorias neste navegador.';
     return false;
@@ -200,14 +226,15 @@ function applyCategoryChange(type, nextList, message, focusId) {
   return true;
 }
 
-function getCategoryName(type, field, exceptId) {
+function getCategoryName(type, field, parentId, exceptId) {
   const name = field.value.trim().replace(/\s+/g, ' ');
   if (!isValidCategoryName(name)) {
     categoryStatus.textContent = 'Digite um nome de até 40 caracteres.';
   } else if (categoriesFor(type).some((category) =>
-    category.id !== exceptId && categoryCollator.compare(category.name, name) === 0
+    category.id !== exceptId && (category.parentId ?? null) === parentId &&
+    categoryCollator.compare(category.name, name) === 0
   )) {
-    categoryStatus.textContent = 'Essa categoria já existe para esse tipo de lançamento.';
+    categoryStatus.textContent = 'Já existe um item com esse nome neste nível.';
   } else {
     return name;
   }
@@ -240,11 +267,13 @@ function createCategoryRow(type, category) {
   row.className = 'category-row';
   header.className = 'category-row-header';
   name.className = 'category-name';
+  const depth = categoryDepth(category, type);
+  const level = ['espécie', 'classe', 'subclasse'][depth];
   name.textContent = category.name;
   actions.className = editorActions.className = 'category-actions';
-  rename.setAttribute('aria-label', 'Editar categoria: ' + category.name);
+  rename.setAttribute('aria-label', 'Editar ' + level + ': ' + category.name);
   rename.setAttribute('aria-expanded', 'false');
-  remove.setAttribute('aria-label', 'Excluir categoria: ' + category.name);
+  remove.setAttribute('aria-label', 'Excluir ' + level + ': ' + category.name);
   editor.className = 'category-editor';
   editor.hidden = true;
   label.textContent = 'Novo nome';
@@ -255,7 +284,8 @@ function createCategoryRow(type, category) {
   editorActions.append(save, cancel);
   const parentLabel = document.createElement('label');
   const parent = document.createElement('select');
-  parentLabel.append('Categoria principal', parent);
+  parentLabel.append(depth === 2 ? 'Classe' : 'Espécie', parent);
+  parent.required = depth > 0;
   editor.append(label, parentLabel, editorActions);
 
   function closeEditor() {
@@ -270,9 +300,9 @@ function createCategoryRow(type, category) {
       return;
     }
     field.value = category.name;
-    fillParentOptions(parent, type, category.id);
+    fillParentOptions(parent, type, depth);
     parent.value = category.parentId ?? '';
-    parentLabel.hidden = parent.options.length <= 1;
+    parentLabel.hidden = depth === 0;
     categoryStatus.textContent = '';
     editor.hidden = false;
     rename.setAttribute('aria-expanded', 'true');
@@ -282,7 +312,7 @@ function createCategoryRow(type, category) {
   cancel.addEventListener('click', closeEditor);
   editor.addEventListener('submit', (event) => {
     event.preventDefault();
-    const nextName = getCategoryName(type, field, category.id);
+    const nextName = getCategoryName(type, field, parent.value || null, category.id);
     if (!nextName) return;
     if (nextName === category.name && parent.value === (category.parentId ?? '')) {
       closeEditor();
@@ -291,14 +321,14 @@ function createCategoryRow(type, category) {
     const nextList = categoryCatalog[type].map((item) =>
       item.id === category.id ? { ...item, name: nextName, parentId: parent.value || null } : item
     );
-    applyCategoryChange(type, nextList, 'Categoria atualizada: ' + nextName + '.', category.id);
+    applyCategoryChange(type, nextList, 'Item atualizado: ' + nextName + '.', category.id);
   });
   remove.addEventListener('click', () => {
     if (categoriesFor(type).some((item) => item.parentId === category.id)) {
-      categoryStatus.textContent = 'Mova ou exclua as subcategorias antes de excluir esta categoria.';
+      categoryStatus.textContent = 'Mova ou exclua os itens vinculados antes de excluir este item.';
       return;
     }
-    if (!confirm('Excluir a categoria “' + category.name + '”? Os lançamentos já registrados serão mantidos.')) {
+    if (!confirm('Excluir “' + category.name + '”? Os lançamentos já registrados serão mantidos.')) {
       return;
     }
     const active = categoriesFor(type);
@@ -307,7 +337,7 @@ function createCategoryRow(type, category) {
     const nextList = categoryCatalog[type].map((item) =>
       item.id === category.id ? { ...item, archived: true } : item
     );
-    if (applyCategoryChange(type, nextList, 'Categoria excluída. Seus lançamentos foram mantidos.', nextFocus?.id) &&
+    if (applyCategoryChange(type, nextList, 'Item excluído. Seus lançamentos foram mantidos.', nextFocus?.id) &&
         !nextFocus) {
       newCategoryName.focus();
     }
@@ -323,8 +353,9 @@ function renderCategories(focusType, focusId) {
   if (categoryLoadFailed) {
     categoryStatus.textContent = 'Não consegui carregar suas categorias neste navegador. Nenhuma alteração será salva.';
   }
+  const openBranches = new Set([...document.querySelectorAll(".classification-branch[open]")].map((branch) => branch.dataset.id));
   const previousParent = newCategoryParent.value;
-  fillParentOptions(newCategoryParent, newCategoryType.value);
+  fillParentOptions(newCategoryParent, newCategoryType.value, newCategoryDepth);
   if ([...newCategoryParent.options].some((option) => option.value === previousParent)) {
     newCategoryParent.value = previousParent;
   }
@@ -334,57 +365,74 @@ function renderCategories(focusType, focusId) {
     if (!active.length) {
       const empty = document.createElement('li');
       empty.className = 'hint';
-      empty.textContent = 'Nenhuma categoria cadastrada.';
+      empty.textContent = 'Nenhuma espécie cadastrada.';
       list.append(empty);
       continue;
     }
     let focused;
+    const focusPath = type === focusType ? categoryLineage(active.find((item) => item.id === focusId), active) : [];
     const addRow = (target, category) => {
       const { row, rename } = createCategoryRow(type, category);
       target.append(row);
       if (type === focusType && category.id === focusId) focused = rename;
       return row;
     };
-    for (const category of active.filter((item) => !item.parentId)) {
-      const row = addRow(list, category);
+    const addBranch = (target, category) => {
+      const row = addRow(target, category);
       const children = active.filter((item) => item.parentId === category.id);
       if (children.length) {
+        const branch = document.createElement('details');
+        const summary = document.createElement('summary');
         const nested = document.createElement('ul');
+        const depth = categoryDepth(category, type);
+        branch.className = 'classification-branch';
+        branch.dataset.id = category.id;
+        branch.open = openBranches.has(category.id) || focusPath.some((item) => item.id === category.id);
+        summary.textContent = depth === 0 ? 'Classes' : 'Subclasses';
         nested.className = 'category-list';
-        nested.style.marginInlineStart = '1rem';
-        row.append(nested);
-        for (const child of children) addRow(nested, child);
+        branch.append(summary, nested);
+        row.append(branch);
+        for (const child of children) addBranch(nested, child);
       }
-    }
+    };
+    for (const category of active.filter((item) => !item.parentId)) addBranch(list, category);
     focused?.focus();
   }
 }
 
-const createCategoryButton = document.getElementById('create-category');
-const createSubcategoryButton = document.getElementById('create-subcategory');
+const categoryButtons = ['create-category', 'create-class', 'create-subcategory']
+  .map((id) => document.getElementById(id));
+let newCategoryDepth = 0;
 
-function openCategoryForm(isSubcategory) {
+function openCategoryForm(depth) {
+  newCategoryDepth = depth;
   categoryForm.hidden = false;
-  createCategoryButton.setAttribute('aria-expanded', String(!isSubcategory));
-  createSubcategoryButton.setAttribute('aria-expanded', String(isSubcategory));
-  document.getElementById('new-category-parent-field').hidden = !isSubcategory;
-  newCategoryParent.required = isSubcategory;
-  newCategoryParent.value = '';
-  newCategoryName.placeholder = isSubcategory ? 'Ex.: Aluguel' : 'Ex.: Moradia';
+  categoryButtons.forEach((button, index) => button.setAttribute('aria-expanded', String(depth === index)));
+  document.getElementById('new-category-parent-field').hidden = depth === 0;
+  document.getElementById('new-category-parent-label').textContent = depth === 2 ? 'Classe' : 'Espécie';
+  newCategoryParent.required = depth > 0;
+  fillParentOptions(newCategoryParent, newCategoryType.value, depth);
+  newCategoryName.placeholder = ['Ex.: Moradia', 'Ex.: Lanche', 'Ex.: Hambúrguer'][depth];
   categoryStatus.textContent = '';
   newCategoryName.focus();
 }
 
-createCategoryButton?.addEventListener('click', () => openCategoryForm(false));
-createSubcategoryButton?.addEventListener('click', () => openCategoryForm(true));
+categoryButtons.forEach((button, depth) => button.addEventListener('click', () => openCategoryForm(depth)));
 
 function saveNewCategory(event) {
   event.preventDefault();
   const type = newCategoryType.value === 'income' ? 'income' : 'expense';
-  const name = getCategoryName(type, newCategoryName);
+  const parentId = newCategoryDepth ? newCategoryParent.value : null;
+  if (newCategoryDepth && !categoriesFor(type).some((item) =>
+    item.id === parentId && categoryDepth(item, type) === newCategoryDepth - 1)) {
+    categoryStatus.textContent = 'Escolha o item principal para continuar.';
+    newCategoryParent.focus();
+    return;
+  }
+  const name = getCategoryName(type, newCategoryName, parentId);
   if (!name) return;
-  const nextList = [...categoryCatalog[type], { id: 'category:' + createId(), name, archived: false, parentId: newCategoryParent.value || null }];
-  if (applyCategoryChange(type, nextList, 'Categoria cadastrada: ' + name + '.')) {
+  const nextList = [...categoryCatalog[type], { id: 'category:' + createId(), name, archived: false, parentId }];
+  if (applyCategoryChange(type, nextList, 'Item cadastrado: ' + name + '.')) {
     newCategoryName.value = '';
     newCategoryName.focus();
   }
@@ -522,8 +570,8 @@ function openMovementForm(type) {
   descriptionInput.placeholder = showingIncome ? 'Se deixar em branco, usamos a categoria' : 'Ex.: Conta de luz';
   submitButton.textContent = showingIncome ? 'Salvar entrada' : 'Salvar despesa';
   categoryExamples.textContent = showingIncome
-    ? 'Informe o nome ou escolha uma categoria de entrada.'
-    : 'Informe o nome ou escolha uma categoria de despesa.';
+    ? 'Informe o nome ou escolha uma classificação de entrada.'
+    : 'Informe o nome ou escolha uma classificação de despesa.';
   renderCategoryOptions(categoriesFor(type));
   statusMessage.textContent = '';
   (showingIncome ? categoryInput : descriptionInput).focus();
@@ -853,7 +901,7 @@ function handleExpenseSubmit(event) {
   const amountInCents = parseAmountInCents(amountInput.value);
 
   if (!description) {
-    statusMessage.textContent = 'Informe um nome ou escolha uma categoria.';
+    statusMessage.textContent = 'Informe um nome ou escolha uma classificação.';
     descriptionInput.focus();
     return;
   }
@@ -1656,7 +1704,7 @@ function createCreditSection() {
     const installments = Number(byId('installments').value);
     const firstMonth = validDate(date) ? firstInvoiceMonth(date, card.closeDay) : null;
     if (!name) {
-      status.textContent = 'Informe um nome ou escolha uma categoria.';
+      status.textContent = 'Informe um nome ou escolha uma classificação.';
       byId('purchase-name').focus();
       return;
     }
@@ -1771,7 +1819,7 @@ function createRecordDetails() {
     const list = byId('details');
     const rows = [
       ['Nome', record.name],
-      ['Categoria', record.category || 'Sem categoria'],
+      ['Classificação', record.category || 'Sem classificação'],
       [record.csvKey ? 'Data no CSV' : record.card ? 'Data da compra' : 'Data do lançamento', readableDate(record.date)],
       [record.csvKey ? 'Valor lançado na fatura' : record.card ? 'Valor total da compra' : 'Valor', formatCurrency(record.cents)],
       ...record.extra,
@@ -1807,7 +1855,7 @@ function createRecordDetails() {
       option.textContent = label;
       categorySelect.append(option);
     };
-    choice('', 'Sem categoria');
+    choice('', 'Sem classificação');
     categories.forEach((item) => choice(item.id, categoryPath(item, record.type)));
     const stillActive = categories.some((item) => item.id === record.categoryId);
     if (record.category && !stillActive) choice('preserve-category', record.category + ' (inativa)');
@@ -1840,7 +1888,7 @@ function createRecordDetails() {
     const date = byId('date').value;
     const installments = Number(installmentsInput.value);
     if (!name) {
-      notice.textContent = 'Informe um nome ou escolha uma categoria.';
+      notice.textContent = 'Informe um nome ou escolha uma classificação.';
       nameInput.focus();
       return;
     }
@@ -2149,28 +2197,27 @@ function createStatisticsSection() {
   function calculate(records) {
     const days = new Map();
     const categories = new Map();
-    const catalog = new Map(categoryCatalog.expense.map((item) => [item.id, item]));
+    const catalog = categoryCatalog.expense;
+    const byId = new Map(catalog.map((item) => [item.id, item]));
     let total = 0;
     for (const record of records) {
       if (!record.date.startsWith(month + '-')) continue;
       total += record.cents;
       addToGroup(days, record.date, record);
 
-      const category = catalog.get(record.categoryId);
-      const parent = catalog.get(category?.parentId);
-      const main = parent ?? category;
-      const key = main ? 'id:' + main.id : 'label:' + (record.category || 'Sem categoria');
-      if (!categories.has(key)) {
-        categories.set(key, { cents: 0, label: main?.name || record.category || 'Sem categoria',
-          records: [], children: new Map() });
-      }
-      const group = categories.get(key);
-      group.cents += record.cents;
-      if (parent) {
-        addToGroup(group.children, category.id, record);
-        group.children.get(category.id).label = category.name;
-      } else {
-        group.records.push(record);
+      const category = byId.get(record.categoryId);
+      const path = category ? categoryLineage(category, catalog) : [
+        { id: 'label:' + (record.category || 'Sem classificação'), name: record.category || 'Sem classificação' },
+      ];
+      let level = categories;
+      for (const [index, item] of path.entries()) {
+        if (!level.has(item.id)) {
+          level.set(item.id, { cents: 0, label: item.name, records: [], children: new Map() });
+        }
+        const group = level.get(item.id);
+        group.cents += record.cents;
+        if (index === path.length - 1) group.records.push(record);
+        level = group.children;
       }
     }
     const byDay = [...days].sort((a, b) => a[0].localeCompare(b[0]));
@@ -2192,7 +2239,7 @@ function createStatisticsSection() {
       const row = element('li', 'insights-entry');
       const button = recordTrigger(record.id, 'insights-entry-button');
       const detail = element('span', 'insights-entry-detail');
-      const meta = [readableDate(record.purchaseDate ?? record.date).slice(0, 5), record.category || 'Sem categoria', record.cardName, record.part]
+      const meta = [readableDate(record.purchaseDate ?? record.date).slice(0, 5), record.category || 'Sem classificação', record.cardName, record.part]
         .filter(Boolean).join(' · ');
       detail.append(element('strong', '', record.name), element('small', '', meta));
       button.append(detail, element('strong', 'insights-entry-value', formatCurrency(record.cents)), recordChevron());
@@ -2241,7 +2288,7 @@ function createStatisticsSection() {
         if (children?.size) {
           const nested = sortedCategories(children);
           if (records.length) {
-            nested.push([null, { label: 'Sem subcategoria', records,
+            nested.push([null, { label: kind === 'category' ? 'Sem classe' : 'Sem subclasse', records,
               cents: records.reduce((total, record) => total + record.cents, 0) }]);
           }
           renderBars(recordsList, nested, (key) => key, groupId + '/subcategory', openGroups);
@@ -2473,7 +2520,7 @@ function createRecurringSection() {
     form.hidden = !show;
     open.setAttribute('aria-expanded', String(show));
     if (show) {
-      categorySelect.replaceChildren(option('', 'Sem categoria'), ...categoriesFor('expense').map((item) => option(item.id, categoryPath(item, 'expense'))));
+      categorySelect.replaceChildren(option('', 'Sem classificação'), ...categoriesFor('expense').map((item) => option(item.id, categoryPath(item, 'expense'))));
       categorySelect.value = '';
       el('name').focus();
     } else {
@@ -2711,12 +2758,12 @@ function createStatementImport() {
       const controls = document.createElement('div');
       controls.className = 'statement-category';
       const category = document.createElement('select');
-      category.setAttribute('aria-label', 'Categoria de ' + tx.name);
+      category.setAttribute('aria-label', 'Classificação de ' + tx.name);
       const key = flag ? '' : ruleKey(tx);
       const active = categoriesFor(tx.type);
       const savedId = rules.get(key);
       const suggested = active.find((item) => item.id === savedId);
-      category.add(new Option('Sem categoria', ''));
+      category.add(new Option('Sem classificação', ''));
       for (const item of active) category.add(new Option(categoryPath(item, tx.type), item.id));
       category.value = suggested?.id ?? '';
       const hint = document.createElement('small');
@@ -2725,8 +2772,8 @@ function createStatementImport() {
       remember.type = 'checkbox';
       rememberLabel.append(remember, 'Usar nas próximas importações');
       const updateCategory = () => {
-        hint.textContent = !category.value ? 'Categoria a revisar' :
-          category.value === suggested?.id ? 'Categoria lembrada' : '';
+        hint.textContent = !category.value ? 'Classificação a revisar' :
+          category.value === suggested?.id ? 'Classificação lembrada' : '';
         rememberLabel.hidden = !key || !category.value || category.value === suggested?.id;
         if (rememberLabel.hidden) remember.checked = false;
       };
@@ -2857,7 +2904,7 @@ function createStatementImport() {
       formatCurrency(income) + '. Despesas importadas: ' + formatCurrency(expense) +
       '. Pagamentos de fatura: ' + formatCurrency(payments) +
       '. O resumo mostra ' + monthLabel.textContent + '.' +
-      (rulesFailed ? ' Não foi possível salvar as regras de categoria.' : '');
+      (rulesFailed ? ' Não foi possível salvar as regras de classificação.' : '');
     open.focus();
   });
 
@@ -2885,7 +2932,7 @@ clearMovements.addEventListener('click', () => {
   render();
   statusMessage.textContent = 'Lançamentos da conta excluídos. Você já pode importar o extrato novamente.';
 });
-newCategoryType.addEventListener('change', () => fillParentOptions(newCategoryParent, newCategoryType.value));
+newCategoryType.addEventListener('change', () => fillParentOptions(newCategoryParent, newCategoryType.value, newCategoryDepth));
 dateInput.value = formatLocalDate();
 incomeButton.addEventListener('click', () => openMovementForm('income'));
 expenseButton.addEventListener('click', () => openMovementForm('expense'));
