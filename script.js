@@ -1,6 +1,7 @@
 'use strict';
 
 const STORAGE_KEY = 'organizer-demo-gastos-v1';
+const demoStorage = window.organizerDemoStorage ?? window.localStorage;
 const CENTS_PER_REAL = 100;
 const INCOME_CATEGORIES = [
   'Salário', 'Renda extra', 'Reembolso', 'Transferência recebida', 'Outras entradas',
@@ -144,7 +145,7 @@ function seedClassification(catalog) {
 
 function loadCategoryCatalog() {
   try {
-    const raw = JSON.parse(localStorage.getItem(CATEGORY_STORAGE_KEY) ?? '{}');
+    const raw = JSON.parse(demoStorage.getItem(CATEGORY_STORAGE_KEY) ?? '{}');
     if ([2, 3, 4, 5].includes(raw?.version) && isValidCategoryList(raw.income) && isValidCategoryList(raw.expense)) {
       const catalog = { income: raw.income, expense: raw.expense };
       return raw.version === 5 ? catalog : seedClassification(catalog);
@@ -207,7 +208,7 @@ function applyCategoryChange(type, nextList, message, focusId) {
   const next = { ...categoryCatalog, [type]: nextList };
   try {
     if (categoryLoadFailed) throw new Error('Categorias não carregadas');
-    localStorage.setItem(CATEGORY_STORAGE_KEY, JSON.stringify({ version: 5, ...next }));
+    demoStorage.setItem(CATEGORY_STORAGE_KEY, JSON.stringify({ version: 5, ...next }));
   } catch {
     categoryStatus.textContent = 'Não foi possível salvar as categorias neste navegador.';
     return false;
@@ -648,7 +649,7 @@ function foldImportText(text) {
 
 function loadExpenses() {
   try {
-    const savedExpenses = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '[]');
+    const savedExpenses = JSON.parse(demoStorage.getItem(STORAGE_KEY) ?? '[]');
 
     if (!Array.isArray(savedExpenses)) {
       throw new Error('Formato inválido');
@@ -676,7 +677,7 @@ function saveExpenses(nextExpenses) {
   }
 
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(nextExpenses));
+    demoStorage.setItem(STORAGE_KEY, JSON.stringify(nextExpenses));
     expenses = nextExpenses;
     return true;
   } catch {
@@ -698,7 +699,7 @@ function validSummaryMonth(month) {
 
 function readSummaryMonth() {
   try {
-    const month = localStorage.getItem(SUMMARY_MONTH_KEY);
+    const month = demoStorage.getItem(SUMMARY_MONTH_KEY);
     return validSummaryMonth(month) ? month : null;
   } catch {
     return null;
@@ -715,7 +716,7 @@ function chooseSummaryMonth(month) {
   if (month !== null && !validSummaryMonth(month)) return;
   summaryMonth = month;
   try {
-    localStorage.setItem(SUMMARY_MONTH_KEY, month ?? '');
+    demoStorage.setItem(SUMMARY_MONTH_KEY, month ?? '');
   } catch {
     // A navegação ainda funciona durante a sessão se não puder ser lembrada.
   }
@@ -1210,7 +1211,7 @@ function createCreditSection() {
 
   function load() {
     try {
-      storageSnapshot = localStorage.getItem(storageKey);
+      storageSnapshot = demoStorage.getItem(storageKey);
       const value = JSON.parse(storageSnapshot ?? '[]');
       if (!Array.isArray(value) || !value.every(validCard) ||
           new Set(value.map((card) => card.id)).size !== value.length) {
@@ -1251,11 +1252,11 @@ function createCreditSection() {
 
   function save(next) {
     try {
-      if (loadFailed || localStorage.getItem(storageKey) !== storageSnapshot) {
+      if (loadFailed || demoStorage.getItem(storageKey) !== storageSnapshot) {
         throw new Error('Recarregue os cartões antes de salvar');
       }
       const serialized = JSON.stringify(next);
-      localStorage.setItem(storageKey, serialized);
+      demoStorage.setItem(storageKey, serialized);
       storageSnapshot = serialized;
     } catch {
       status.textContent = 'Não foi possível salvar. Seus cartões e compras não foram alterados.';
@@ -2015,7 +2016,7 @@ function createBudgetSection(getExpenses) {
 
   function loadLimits() {
     try {
-      const records = JSON.parse(localStorage.getItem(key) ?? '[]');
+      const records = JSON.parse(demoStorage.getItem(key) ?? '[]');
       if (!Array.isArray(records) || records.some((item) => !item ||
           typeof item.month !== 'string' || !/^\d{4}-(0[1-9]|1[0-2])$/.test(item.month) ||
           typeof item.categoryId !== 'string' || !item.categoryId ||
@@ -2033,7 +2034,7 @@ function createBudgetSection(getExpenses) {
   function write(next) {
     if (unavailable) return false;
     try {
-      localStorage.setItem(key, JSON.stringify(next));
+      demoStorage.setItem(key, JSON.stringify(next));
       limits = next;
       return true;
     } catch {
@@ -2393,7 +2394,7 @@ function createRecurringSection() {
 
   function readBills() {
     try {
-      const data = JSON.parse(localStorage.getItem(key) ?? '[]');
+      const data = JSON.parse(demoStorage.getItem(key) ?? '[]');
       if (!Array.isArray(data) || !data.every(validBill) ||
           new Set(data.map((bill) => bill.id)).size !== data.length) throw new Error('Contas recorrentes inválidas');
       return data;
@@ -2413,7 +2414,7 @@ function createRecurringSection() {
   function persist(next) {
     if (failed) return false;
     try {
-      localStorage.setItem(key, JSON.stringify(next));
+      demoStorage.setItem(key, JSON.stringify(next));
       bills = next;
       return true;
     } catch {
@@ -2604,7 +2605,7 @@ function createStatementImport() {
   const rulesKey = STORAGE_KEY + '-regras-extrato';
 
   function readRules() {
-    const saved = JSON.parse(localStorage.getItem(rulesKey) ?? '[]');
+    const saved = JSON.parse(demoStorage.getItem(rulesKey) ?? '[]');
     if (!Array.isArray(saved) || saved.some((rule) => !Array.isArray(rule) ||
       typeof rule[0] !== 'string' || typeof rule[1] !== 'string')) {
       throw Error('Regras de extrato inválidas.');
@@ -2911,7 +2912,7 @@ function createStatementImport() {
           if (id) rules.set(key, id);
           else rules.delete(key);
         }
-        localStorage.setItem(rulesKey, JSON.stringify([...rules]));
+        demoStorage.setItem(rulesKey, JSON.stringify([...rules]));
       } catch {
         rulesFailed = true;
       }
