@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Organizer · Controle de gastos</title>
     <script src="./theme.js?v=visual-bancario-1"></script>
-    <link rel="stylesheet" href="./style.css?v=hierarquia-estatisticas-1">
+    <link rel="stylesheet" href="./style.css?v=especies-1">
   </head>
   <body>
     <main>
@@ -70,11 +70,11 @@
             <input id="desc" maxlength="80" placeholder="Ex.: Conta de luz">
 
             <div class="category-field" id="category-field">
-              <label for="category">Categoria</label>
+              <label for="category">Classificação</label>
               <select id="category" aria-describedby="category-examples">
-                <option value="">Selecione uma categoria</option>
+                <option value="">Selecione uma classificação</option>
               </select>
-              <p class="hint" id="category-examples">Informe o nome ou selecione uma categoria.</p>
+              <p class="hint" id="category-examples">Informe o nome ou selecione uma classificação.</p>
             </div>
 
             <div class="grid">
@@ -108,7 +108,7 @@
             </div>
             <p class="notice" id="statement-status" role="status"></p>
             <div id="statement-preview" hidden>
-              <p class="hint">Revise as categorias e confira as movimentações antes de importar. Pagamentos de fatura reconhecidos entram como saídas da conta.</p>
+              <p class="hint">Revise as classificações e confira as movimentações antes de importar. Pagamentos de fatura reconhecidos entram como saídas da conta.</p>
               <ul id="statement-list" class="statement-list" aria-label="Movimentações encontradas"></ul>
               <p id="statement-total" role="status"></p>
             </div>
@@ -134,7 +134,7 @@
               <path d="M4 4v16h16M8 15v-3m5 3V8m5 7V5"/>
             </svg>
           </span>
-          <span><strong>Estatísticas</strong><small>Veja seus gastos por mês, dia e categoria</small></span>
+          <span><strong>Estatísticas</strong><small>Veja seus gastos por mês, dia e espécie</small></span>
           <span class="record-chevron" aria-hidden="true">›</span>
         </a>
 
@@ -194,11 +194,12 @@
           </select>
         </section>
         <div class="settings-section">
-          <h2>Categorias</h2>
-          <p class="hint">Crie uma categoria principal ou selecione uma categoria existente para criar uma subcategoria. Use Editar para mover uma categoria existente.</p>
+          <h2>Espécies, classes e subclasses</h2>
+          <p class="hint">Cada espécie reúne classes. Use subclasses para detalhar uma classe quando precisar.</p>
           <div class="category-actions">
-            <button type="button" class="secondary-button" id="create-category" aria-controls="category-form" aria-expanded="false">Nova categoria</button>
-            <button type="button" class="secondary-button" id="create-subcategory" aria-controls="category-form" aria-expanded="false">Nova subcategoria</button>
+            <button type="button" class="secondary-button" id="create-category" aria-controls="category-form" aria-expanded="false">Nova espécie</button>
+            <button type="button" class="secondary-button" id="create-class" aria-controls="category-form" aria-expanded="false">Nova classe</button>
+            <button type="button" class="secondary-button" id="create-subcategory" aria-controls="category-form" aria-expanded="false">Nova subclasse</button>
           </div>
           <form id="category-form" hidden>
             <div class="grid">
@@ -210,15 +211,15 @@
                 </select>
               </div>
               <div>
-                <label for="new-category-name">Nome da categoria</label>
+                <label for="new-category-name">Nome</label>
                 <input id="new-category-name" maxlength="40" required placeholder="Ex.: Moradia">
               </div>
             </div>
             <div id="new-category-parent-field" hidden>
-              <label for="new-category-parent">Categoria principal</label>
-              <select id="new-category-parent"><option value="">Nenhuma (categoria principal)</option></select>
+              <label id="new-category-parent-label" for="new-category-parent">Espécie</label>
+              <select id="new-category-parent"><option value="">Selecione uma espécie</option></select>
             </div>
-            <button class="secondary-button" type="submit">Salvar categoria</button>
+            <button class="secondary-button" type="submit">Salvar</button>
           </form>
           <p id="category-status" class="notice" role="status"></p>
           <div class="category-groups">
@@ -296,9 +297,9 @@
             <h2>Nova compra</h2>
             <label for="credit-purchase-name">Nome da despesa</label>
             <input id="credit-purchase-name" maxlength="80" placeholder="Ex.: Compras do mês">
-            <label for="credit-purchase-category">Categoria</label>
+            <label for="credit-purchase-category">Classificação</label>
             <select id="credit-purchase-category"></select>
-            <p class="hint">Informe um nome ou escolha uma categoria.</p>
+            <p class="hint">Informe um nome ou escolha uma classificação.</p>
             <div class="grid">
               <div><label for="credit-amount">Valor total (R$)</label><input id="credit-amount" inputmode="decimal" maxlength="13" required placeholder="0,00"></div>
               <div><label for="credit-date">Dia da compra</label><input type="date" id="credit-date" required min="0001-01-01" max="9999-12-31"></div>
@@ -376,8 +377,8 @@
 
           <div class="insights-reports">
             <section class="insights-report" aria-labelledby="stats-category-title">
-              <h2 id="stats-category-title">Gastos por categoria</h2>
-              <p class="hint">Abra uma categoria para ver as subcategorias e os lançamentos.</p>
+              <h2 id="stats-category-title">Gastos por espécie</h2>
+              <p class="hint">Abra uma espécie para ver as classes, subclasses e lançamentos.</p>
               <p class="insights-empty hint" id="stats-no-categories" hidden>Nenhum gasto para agrupar.</p>
               <ul class="insights-bars" id="stats-by-category"></ul>
             </section>
@@ -390,11 +391,11 @@
           </div>
         </div>
         <section class="insights-report budget-panel" aria-labelledby="budget-title">
-          <h2 id="budget-title">Limites por categoria</h2>
+          <h2 id="budget-title">Limites por classificação</h2>
           <p class="hint">Para o mês acima, somamos despesas registradas, compras manuais pelo valor total e importadas pelo valor e data no CSV. Não registre a mesma compra duas vezes.</p>
           <form id="budget-form">
             <div class="grid">
-              <div><label for="budget-category">Categoria</label><select id="budget-category" required><option value="">Selecione uma categoria</option></select></div>
+              <div><label for="budget-category">Classificação</label><select id="budget-category" required><option value="">Selecione uma classificação</option></select></div>
               <div><label for="budget-amount">Limite (R$)</label><input id="budget-amount" inputmode="decimal" maxlength="13" placeholder="Ex.: 600,00" required></div>
             </div>
             <button class="secondary-button" id="budget-save" type="submit">Salvar limite</button>
@@ -420,7 +421,7 @@
             <div><label for="recurring-amount">Valor previsto (R$)</label><input id="recurring-amount" required inputmode="decimal" placeholder="0,00" maxlength="13"></div>
             <div><label for="recurring-day">Dia do vencimento</label><input id="recurring-day" required type="number" min="1" max="31" step="1"></div>
           </div>
-          <label for="recurring-category">Categoria (opcional)</label><select id="recurring-category"></select>
+          <label for="recurring-category">Classificação (opcional)</label><select id="recurring-category"></select>
           <div class="recurring-actions"><button class="secondary-button" type="submit">Salvar conta mensal</button><button type="button" id="recurring-cancel">Cancelar</button></div>
         </form>
         <p id="recurring-status" class="notice" role="status"></p>
@@ -452,9 +453,9 @@
       <form id="record-form" hidden>
         <label for="record-name">Nome</label>
         <input id="record-name" maxlength="80" aria-describedby="record-name-hint">
-        <label for="record-category">Categoria</label>
+        <label for="record-category">Classificação</label>
         <select id="record-category"></select>
-        <p class="hint" id="record-name-hint">Informe um nome ou escolha uma categoria.</p>
+        <p class="hint" id="record-name-hint">Informe um nome ou escolha uma classificação.</p>
         <div class="grid">
           <div>
             <label for="record-amount" id="record-amount-label">Valor (R$)</label>
@@ -493,6 +494,6 @@
       </div>
     </dialog>
 
-    <script src="./script.js?v=cartao-detalhado-1"></script>
+    <script src="./script.js?v=especies-1"></script>
   </body>
 </html>
