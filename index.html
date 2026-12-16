@@ -10,8 +10,19 @@
   <body>
     <section class="demo-cloud-panel" id="demo-cloud-panel" aria-label="Banco de testes" hidden>
       <p id="demo-cloud-status" role="status"></p>
-      <button type="button" id="demo-cloud-save" disabled>Salvar no banco de testes</button>
+      <form id="demo-login-form" hidden>
+        <h1>Entrar no Organizer Demo</h1>
+        <label for="demo-login-email">E-mail</label>
+        <input id="demo-login-email" type="email" autocomplete="username" required>
+        <label for="demo-login-password">Senha</label>
+        <input id="demo-login-password" type="password" autocomplete="current-password" required>
+        <button type="submit">Entrar</button>
+      </form>
+      <p id="demo-account" hidden></p>
+      <button type="button" id="demo-logout" hidden>Sair</button>
+      <button type="button" id="demo-cloud-save" hidden disabled>Salvar no banco de testes</button>
       <a class="back-link" href="./">Voltar à demo local</a>
+      <a class="back-link" href="?banco=teste&amp;sessao=local">Abrir dados de teste deste navegador</a>
     </section>
     <main>
       <div id="dashboard-view">
@@ -187,7 +198,7 @@
         </div>
         <div class="profile-card">
           <span class="menu-avatar profile-avatar" aria-hidden="true">O</span>
-          <div><strong>Perfil local</strong><p class="hint">Você ainda não está usando uma conta. O login fica para uma versão futura.</p></div>
+          <div><strong id="demo-profile-label">Perfil local</strong><p id="demo-profile-description" class="hint">Você ainda não está usando uma conta. O login fica para uma versão futura.</p></div>
         </div>
       </section>
 
@@ -524,6 +535,6 @@
     </dialog>
 
     <script defer src="./demo-database-config.js?v=1"></script>
-    <script defer src="./demo-cloud.js?v=2"></script>
+    <script defer src="./demo-cloud.js?v=login-1"></script>
   </body>
 </html>
