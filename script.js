@@ -451,10 +451,13 @@ function renderPage({ focus = false } = {}) {
   const showingSettings = currentPage === 'configuracoes';
   const showingCredit = currentPage === 'cartoes' || currentPage.startsWith('cartao/');
   const showingStats = currentPage === 'estatisticas';
+  const showingSettlement = currentPage === 'acerto';
+  document.getElementById('settlement-panel').hidden = !showingSettlement;
+  if (showingSettlement && focus) document.getElementById('settlement-title').focus();
   const showingRecurring = currentPage === 'contas-recorrentes';
 
   accountMenu.open = false;
-  dashboardView.hidden = showingProfile || showingSettings || showingCredit || showingStats || showingRecurring;
+  dashboardView.hidden = showingProfile || showingSettings || showingCredit || showingStats || showingRecurring || showingSettlement;
   profilePanel.hidden = !showingProfile;
   settingsPanel.hidden = !showingSettings;
   creditPanel.hidden = !showingCredit;
