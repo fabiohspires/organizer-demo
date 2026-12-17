@@ -6,7 +6,7 @@ O Organizer é um aplicativo de finanças domésticas em português do Brasil. R
 
 - Este repositório publica a [demo](https://fabiohspires.github.io/organizer-demo/) no GitHub Pages. Use dados fictícios e o Supabase de testes. A demo exige uma das duas contas de teste provisionadas.
 - O ambiente privado e a futura versão 1.0 têm publicação e dados próprios. Valide as mudanças na demo antes de promover uma versão. A publicação da demo não autoriza alterar o ambiente privado.
-- Open Finance, importação automática por e-mail e acerto financeiro entre pessoas dependem de requisitos e aprovação próprios. Os fluxos atuais usam importação de arquivos e lançamentos manuais.
+- Open Finance e importação automática por e-mail dependem de requisitos e aprovação próprios. Os fluxos atuais usam importação de arquivos e lançamentos manuais.
 
 ## Organização do código
 
@@ -43,6 +43,12 @@ Trabalhe com HTML, CSS e JavaScript separados. Reutilize os seletores em etapas,
 - O lançamento de origem guarda o total, a conta destinatária e a parte do titular. A parte recebida é derivada do registro salvo, possui identificador estável e fica disponível na conta destinatária após a atualização dos dados. Exclua as partes recebidas do snapshot gravável da conta destinatária.
 - Quem lançou edita o valor total, escolhe a conta destinatária ou remove o compartilhamento. Ao remover a divisão, o valor integral volta para sua conta e a parte recebida desaparece. Ao excluir, a parte recebida também desaparece. A conta destinatária pode consultar o gasto.
 - O compartilhamento por e-mail se aplica às despesas da conta. Entradas, pagamentos de fatura e compras do cartão seguem seus fluxos próprios. A indicação de divisão na compra do cartão é uma classificação da compra e não cria a mesma despesa compartilhada entre contas.
+
+## Acerto do mês
+
+- Some as despesas compartilhadas por mês da despesa e confronte a parcela devida de cada conta. Mostre os valores pagos por cada pessoa e o saldo de quem deve transferir para quem.
+- O devedor pode registrar uma transferência que já fez, de valor positivo até a dívida pendente. O registro aparece no histórico das duas contas, suporta acerto parcial e reduz o saldo devido sem criar despesa ou entrada. Só uma solicitação com o mesmo identificador deve ser registrada.
+- O acerto reflete edições posteriores nas despesas e segue a disponibilidade dos lançamentos na demo.
 
 ## Extrato, cartões e totais
 
