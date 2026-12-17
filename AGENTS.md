@@ -46,6 +46,7 @@ Trabalhe com HTML, CSS e JavaScript separados. Reutilize os seletores em etapas,
 
 ## Acerto do mês
 
+- Abra o Acerto do mês no período selecionado no resumo. Alterar o mês em Acerto também altera o período do resumo.
 - Some as despesas compartilhadas por mês da despesa e confronte a parcela devida de cada conta. Mostre os valores pagos por cada pessoa e o saldo de quem deve transferir para quem.
 - O devedor pode registrar uma transferência que já fez, de valor positivo até a dívida pendente. O registro aparece no histórico das duas contas, suporta acerto parcial e reduz o saldo devido sem criar despesa ou entrada. Só uma solicitação com o mesmo identificador deve ser registrada.
 - O acerto reflete edições posteriores nas despesas e segue a disponibilidade dos lançamentos na demo.
