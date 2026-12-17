@@ -21,13 +21,11 @@
       <p id="demo-account" hidden></p>
       <button type="button" id="demo-logout" hidden>Sair</button>
       <button type="button" id="demo-cloud-save" hidden disabled>Salvar no banco de testes</button>
-      <a class="back-link" href="./">Voltar à demo local</a>
-      <a class="back-link" href="?banco=teste&amp;sessao=local">Abrir dados de teste deste navegador</a>
     </section>
-    <main>
+    <main hidden>
       <div id="dashboard-view">
         <header class="topbar">
-          <a class="brand" href="./" aria-label="Organizer, início">
+          <a class="brand" href="#inicio" aria-label="Organizer, início">
             <span class="brand-mark" aria-hidden="true">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
                 <rect x="4" y="6" width="16" height="13" rx="3"/>
@@ -47,7 +45,7 @@
             </nav>
           </details>
         </header>
-        <p class="demo-notice" role="note">Versão de teste. Use apenas dados fictícios. <a id="demo-cloud-link" href="?banco=teste">Testar com banco</a></p>
+        <p class="demo-notice" role="note">Versão de teste. Use apenas dados fictícios.</p>
 
         <section class="summary" aria-labelledby="total-title">
           <div class="summary-heading">
@@ -197,8 +195,37 @@
           <h1 id="profile-title" tabindex="-1">Meu perfil</h1>
         </div>
         <div class="profile-card">
-          <span class="menu-avatar profile-avatar" aria-hidden="true">O</span>
-          <div><strong id="demo-profile-label">Perfil local</strong><p id="demo-profile-description" class="hint">Você ainda não está usando uma conta. O login fica para uma versão futura.</p></div>
+          <span class="menu-avatar profile-avatar" id="demo-profile-initial" aria-hidden="true"></span>
+          <div><strong id="demo-profile-label"></strong><p id="demo-profile-description" class="hint"></p></div>
+        </div>
+        <div class="settings-section">
+          <p id="demo-profile-status" role="status"></p>
+          <form id="demo-profile-name-form">
+            <label for="demo-profile-name">Nome</label>
+            <input id="demo-profile-name" autocomplete="name" maxlength="80" required>
+            <button type="submit">Salvar nome</button>
+          </form>
+        </div>
+        <div class="settings-section">
+          <form id="demo-profile-email-form">
+            <label for="demo-profile-email">Novo e-mail</label>
+            <input id="demo-profile-email" type="email" autocomplete="email" required>
+            <button type="submit">Solicitar troca de e-mail</button>
+            <p class="hint">A troca é concluída após a confirmação por e-mail.</p>
+            <p id="demo-profile-email-status" role="status"></p>
+          </form>
+        </div>
+        <div class="settings-section">
+          <form id="demo-profile-password-form">
+            <label for="demo-profile-current-password">Senha atual</label>
+            <input id="demo-profile-current-password" type="password" autocomplete="current-password" required>
+            <label for="demo-profile-new-password">Nova senha</label>
+            <input id="demo-profile-new-password" type="password" autocomplete="new-password" minlength="6" required>
+            <label for="demo-profile-confirm-password">Confirme a nova senha</label>
+            <input id="demo-profile-confirm-password" type="password" autocomplete="new-password" minlength="6" required>
+            <button type="submit">Salvar senha</button>
+            <p id="demo-profile-password-status" role="status"></p>
+          </form>
         </div>
       </section>
 
@@ -535,6 +562,6 @@
     </dialog>
 
     <script defer src="./demo-database-config.js?v=1"></script>
-    <script defer src="./demo-cloud.js?v=login-1"></script>
+    <script defer src="./demo-cloud.js?v=perfil-1"></script>
   </body>
 </html>
