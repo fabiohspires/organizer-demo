@@ -2,7 +2,7 @@
 
 function startDemo() {
   const script = document.createElement('script');
-  script.src = './script.js?v=editar-compartilhamento-1';
+  script.src = './script.js?v=acerto-mensal-1';
   document.body.append(script);
 }
 
@@ -272,7 +272,93 @@ async function startCloudDemo() {
 
   window.addEventListener('online', flushSave);
 
+  function setupSettlement() {
+    const byId = (name) => document.getElementById('settlement-' + name);
+    const month = byId('month');
+    const form = byId('form');
+    const amount = byId('amount');
+    const notice = byId('status');
+    const submit = form.querySelector('button');
+    const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+    const today = new Date();
+    month.value = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0');
+    let pending = 0;
+    let activeRequest;
+    let loadVersion = 0;
+
+    function display(result) {
+      pending = Math.max(0, -result.balance);
+      byId('own').textContent = currency.format(result.ownPaid / 100);
+      byId('partner-label').textContent = result.partner + ' pagou';
+      byId('partner').textContent = currency.format(result.partnerPaid / 100);
+      const transfers = result.history.reduce((sum, entry) => sum + (entry.sent ? entry.cents : -entry.cents), 0);
+      const expenseBalance = result.balance - transfers;
+      byId('own-due').textContent = currency.format((result.ownPaid - expenseBalance) / 100);
+      byId('partner-due').textContent = currency.format((result.partnerPaid + expenseBalance) / 100);
+      byId('balance').textContent = result.balance < 0
+        ? 'Você precisa transferir ' + currency.format(pending / 100) + ' para ' + result.partner + '.'
+        : result.balance > 0 ? result.partner + ' precisa transferir ' + currency.format(result.balance / 100) + ' para você.'
+          : 'O mês está acertado.';
+      byId('summary').hidden = false;
+      form.hidden = !pending;
+      amount.value = pending ? (pending / 100).toFixed(2).replace('.', ',') : '';
+      byId('history').hidden = !result.history.length;
+      byId('entries').replaceChildren(...result.history.map((entry) => {
+        const row = document.createElement('li');
+        const day = new Date(entry.date).toLocaleDateString('pt-BR');
+        row.textContent = (entry.sent ? 'Enviado' : 'Recebido') + ' · ' + currency.format(entry.cents / 100) + ' · ' + day;
+        return row;
+      }));
+    }
+
+    async function refresh() {
+      if (location.hash !== '#acerto' || !month.value || submit.disabled) return;
+      const version = ++loadVersion;
+      byId('summary').hidden = form.hidden = byId('history').hidden = true;
+      notice.textContent = 'Calculando o acerto…';
+      try {
+        while (savedGeneration !== generation) {
+          if (!await flushSave()) throw new Error('Aguarde o salvamento.');
+        }
+        const result = await request('settlement', { target_month: month.value });
+        if (version !== loadVersion) return;
+        display(result);
+        notice.textContent = '';
+      } catch {
+        if (version === loadVersion) notice.textContent = 'Não foi possível calcular o acerto. Abra a tela novamente após a conexão voltar.';
+      }
+    }
+
+    form.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if (submit.disabled) return;
+      const parts = amount.value.trim().match(/^(\d+)(?:[,.](\d{1,2}))?$/);
+      const cents = parts ? Number(parts[1]) * 100 + Number((parts[2] ?? '').padEnd(2, '0')) : 0;
+      if (!Number.isSafeInteger(cents) || cents < 1 || cents > pending) {
+        notice.textContent = 'Informe um valor positivo até o saldo pendente.';
+        return;
+      }
+      const signature = month.value + '/' + cents;
+      if (activeRequest?.signature !== signature) activeRequest = { signature, id: crypto.randomUUID() };
+      month.disabled = submit.disabled = true;
+      try {
+        const result = await request('record_settlement', { target_month: month.value, amount: cents, request_id: activeRequest.id });
+        activeRequest = undefined;
+        display(result);
+        notice.textContent = 'Acerto registrado.';
+      } catch {
+        notice.textContent = 'Não foi possível confirmar o acerto. Tente novamente com o mesmo valor.';
+      } finally {
+        month.disabled = submit.disabled = false;
+      }
+    });
+    month.addEventListener('change', refresh);
+    window.addEventListener('hashchange', refresh);
+    refresh();
+  }
+
   setupProfile();
+  setupSettlement();
   document.querySelector('.footer-hint').textContent = 'As alterações são salvas automaticamente na conta. Os registros fictícios ficam disponíveis por 30 dias após o último salvamento.';
   status.textContent = revision ? 'Dados de teste carregados do banco.' : 'Banco de testes conectado.';
   app.hidden = false;
