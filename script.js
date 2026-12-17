@@ -506,10 +506,59 @@ function goToPage(page) {
   }
 }
 
+function downloadOrganizerFile(name, content, type) {
+  const url = URL.createObjectURL(new Blob([content], { type }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function spreadsheetCell(value) {
+  const text = String(value ?? '');
+  const safe = /^[\s\uFEFF]*[=+@-]|^[\t\r\n]/.test(text) ? "'" + text : text;
+  return '"' + safe.replace(/"/g, '""') + '"';
+}
+
+function exportSelectedMonth() {
+  const notice = document.getElementById('export-csv-status');
+  const month = currentSummaryMonth();
+  const purchases = creditSection.monthlyPurchases(month);
+  if (storageLoadFailed || purchases === null) {
+    notice.textContent = 'Não foi possível ler todos os lançamentos deste mês.';
+    return;
+  }
+
+  const rows = [];
+  for (const expense of expenses) {
+    if (expense.date.slice(0, 7) !== month) continue;
+    const type = isIncome(expense) ? 'Entrada' : isInvoicePayment(expense) ? 'Pagamento de fatura' : 'Despesa';
+    rows.push([expense.date, expense.date, 'Conta', type, displayDescription(expense),
+      categoryForMovement(expense), expense.cents, expense.sharedWith || expense.sharedReceived ? 'Sim' : '']);
+  }
+  for (const purchase of purchases) {
+    rows.push([purchase.date, purchase.purchaseDate, purchase.cardName, 'Compra no cartão',
+      purchase.name, purchase.category, purchase.cents, purchase.allocation === 'shared' ? 'Sim' : '']);
+  }
+  rows.sort((a, b) => b[0].localeCompare(a[0]));
+  const columns = ['Data de contabilização', 'Data original', 'Origem', 'Tipo', 'Descrição',
+    'Classificação', 'Valor (BRL)', 'Compartilhado'];
+  const csv = [columns.map(spreadsheetCell).join(';'), ...rows.map((row) => {
+    const cells = row.map((value, index) => index === 6 ? (value / 100).toFixed(2).replace('.', ',') : spreadsheetCell(value));
+    return cells.join(';');
+  })].join('\r\n');
+  downloadOrganizerFile('organizer-lancamentos-' + month + '.csv', '\uFEFF' + csv + '\r\n', 'text/csv;charset=utf-8');
+  notice.textContent = 'CSV exportado. Lançamentos: ' + rows.length + '.';
+}
+
 function setupMenu() {
   document.getElementById('open-profile').addEventListener('click', () => goToPage('perfil'));
   document.getElementById('open-settings').addEventListener('click', () => goToPage('configuracoes'));
   categoryForm.addEventListener('submit', saveNewCategory);
+  document.getElementById('export-month-csv').addEventListener('click', exportSelectedMonth);
   window.addEventListener('hashchange', () => renderPage({ focus: true }));
 
   document.addEventListener('click', (event) => {
