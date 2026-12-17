@@ -39,6 +39,8 @@ const categoryExamples = document.getElementById('category-examples');
 const movementFilter = document.getElementById('movement-filter');
 const cancelButton = document.getElementById('cancel-movement');
 const categoryInput = document.getElementById('category');
+const shareRecipient = document.getElementById('share-expense-recipient');
+const shareField = document.getElementById('share-expense-field');
 const movementClassification = createClassificationPicker('category', 'category-species', 'category-subclass');
 const submitButton = document.getElementById('submit-movement');
 const incomeTotal = document.getElementById('income-total');
@@ -610,6 +612,10 @@ function openMovementForm(type) {
     ? 'Informe o nome ou escolha uma classificação de entrada.'
     : 'Informe o nome ou escolha uma classificação de despesa.';
   movementClassification.set(type);
+  shareRecipient.replaceChildren(new Option('Não compartilhar', ''), ...(
+    window.organizerDemoRecipients ?? []
+  ).map((account) => new Option(account.email, account.id)));
+  shareField.hidden = showingIncome || shareRecipient.options.length < 2;
   statusMessage.textContent = '';
   (showingIncome ? categoryInput : descriptionInput).focus();
 }
@@ -693,12 +699,17 @@ function loadExpenses() {
       statusMessage.textContent =
         'Alguns lançamentos não puderam ser lidos. O histórico original foi preservado e a gravação está bloqueada.';
     }
-    return validExpenses;
+    return [...validExpenses, ...receivedSharedExpenses()];
   } catch {
     storageLoadFailed = true;
     statusMessage.textContent = 'Não consegui carregar o armazenamento deste navegador.';
     return [];
   }
+}
+
+function receivedSharedExpenses() {
+  const received = JSON.parse(demoStorage.getItem(STORAGE_KEY + '-shared') ?? '[]');
+  return received.filter(isValidSavedExpense);
 }
 
 function saveExpenses(nextExpenses) {
@@ -709,8 +720,9 @@ function saveExpenses(nextExpenses) {
   }
 
   try {
-    demoStorage.setItem(STORAGE_KEY, JSON.stringify(nextExpenses));
-    expenses = nextExpenses;
+    const ownExpenses = nextExpenses.filter((expense) => !expense.sharedReceived);
+    demoStorage.setItem(STORAGE_KEY, JSON.stringify(ownExpenses));
+    expenses = [...ownExpenses, ...receivedSharedExpenses()];
     return true;
   } catch {
     statusMessage.textContent =
@@ -828,10 +840,17 @@ function openExpenseDetails(expense, { restoreFocus, onChange = () => {} }) {
   recordDetails.open({
     ...expense, type, name, category,
     categoryId: expense.categoryId ?? (expense.category ? legacyCategoryId(expense.category) : null),
-    context: payment ? 'Pagamento de fatura' : income ? 'Entrada' : 'Despesa',
-    extra: payment ? [['Fatura', invoice ?? 'Fatura sem detalhamento']] : [],
+    context: expense.sharedWith || expense.sharedReceived ? 'Gasto compartilhado' : payment ? 'Pagamento de fatura' : income ? 'Entrada' : 'Despesa',
+    readOnly: expense.sharedReceived,
+    extra: expense.sharedWith ? [['Valor total compartilhado', formatCurrency(expense.sharedTotalCents)]] :
+      payment ? [['Fatura', invoice ?? 'Fatura sem detalhamento']] : [],
     save: ({ name: desc, cents, date, category, categoryId, usesCategoryName }) => {
+      if (expense.sharedWith && cents < 2) return 'Use pelo menos R$ 0,02 para dividir o gasto.';
       const updated = { ...expense, desc, cents, date, category, categoryId, usesCategoryName };
+      if (expense.sharedWith) {
+        updated.sharedTotalCents = cents;
+        updated.cents = Math.ceil(cents / 2);
+      }
       if (payment) updated.invoicePayment = true;
       if (!saveExpenses(expenses.map((item) => item.id === expense.id ? updated : item))) {
         return 'Não foi possível salvar a alteração neste navegador.';
@@ -874,7 +893,7 @@ function createExpenseRow(expense, linkedInvoices) {
   date.className = 'movement-meta';
   const label = payment ? linkedInvoices.get(expense.id) ?? 'Fatura sem detalhamento' :
     category || (income ? 'Entrada' : 'Despesa');
-  date.textContent = [readableDate(expense.purchaseDate ?? expense.date), label, expense.cardName, expense.part]
+  date.textContent = [readableDate(expense.purchaseDate ?? expense.date), label, expense.sharedWith || expense.sharedReceived ? 'Compartilhado' : '', expense.cardName, expense.part]
     .filter(Boolean).join(' · ');
   details.append(description, date);
   amount.className = income ? 'value value-income' : 'value';
@@ -955,10 +974,18 @@ function handleExpenseSubmit(event) {
     return;
   }
 
+  const sharedWith = showingIncome ? '' : shareRecipient.value;
+  if (sharedWith && amountInCents < 2) {
+    statusMessage.textContent = 'Use pelo menos R$ 0,02 para dividir o gasto.';
+    amountInput.focus();
+    return;
+  }
+
   const newExpense = {
     id: createId(),
     desc: description,
-    cents: amountInCents,
+    cents: sharedWith ? Math.ceil(amountInCents / 2) : amountInCents,
+    ...(sharedWith ? { sharedWith, sharedTotalCents: amountInCents } : {}),
     date: dateInput.value,
     type: movementType,
     category: category?.name ?? null,
@@ -1871,6 +1898,8 @@ function createRecordDetails() {
     record = nextRecord;
     byId('context').textContent = record.context;
     byId('title').textContent = record.card ? 'Detalhes da compra' : 'Detalhes do lançamento';
+    byId('edit').hidden = Boolean(record.readOnly);
+    byId('delete').hidden = Boolean(record.readOnly);
     renderDetails();
     show('view');
     dialog.showModal();
@@ -1881,9 +1910,10 @@ function createRecordDetails() {
     classification.set(record.type, record.categoryId, record.category);
     nameInput.maxLength = record.csvKey ? 300 : record.bankId ? 240 : 80;
     nameInput.value = record.usesCategoryName ? '' : record.name;
-    byId('amount').value = String(Math.floor(record.cents / 100)) + ',' + String(record.cents % 100).padStart(2, '0');
+    const amount = record.sharedTotalCents ?? record.cents;
+    byId('amount').value = String(Math.floor(amount / 100)) + ',' + String(amount % 100).padStart(2, '0');
     byId('date').value = record.date;
-    byId('amount-label').textContent = record.csvKey ? 'Valor na fatura (R$)' : record.card ? 'Valor total da compra (R$)' : 'Valor (R$)';
+    byId('amount-label').textContent = record.sharedWith ? 'Valor total compartilhado (R$)' : record.csvKey ? 'Valor na fatura (R$)' : record.card ? 'Valor total da compra (R$)' : 'Valor (R$)';
     byId('date-label').textContent = record.csvKey ? 'Data no CSV' : record.card ? 'Data da compra' : 'Dia';
     byId('installments-field').hidden = !record.card || Boolean(record.csvKey);
     installmentsInput.disabled = !record.card || Boolean(record.csvKey);
@@ -2968,3 +2998,8 @@ setupMenu();
 render();
 renderPage();
 
+
+window.addEventListener('organizer-shared-updated', () => {
+  expenses = loadExpenses();
+  render();
+});

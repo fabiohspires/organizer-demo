@@ -2,7 +2,7 @@
 
 function startDemo() {
   const script = document.createElement('script');
-  script.src = './script.js?v=classificacao-em-etapas-1';
+  script.src = './script.js?v=gasto-compartilhado-1';
   document.body.append(script);
 }
 
@@ -192,7 +192,9 @@ async function startCloudDemo() {
   try {
     if (!endpoints?.url || !endpoints?.key) throw new Error('Banco de testes indisponível.');
     await fetchUser();
-    const snapshot = await request('load', {});
+    const [snapshot, recipients] = await Promise.all([request('load', {}), request('recipients', {})]);
+    window.organizerDemoRecipients = recipients;
+    data.set('organizer-demo-gastos-v1-shared', JSON.stringify(snapshot?.shared ?? []));
     revision = snapshot?.revision ?? 0;
     for (const key of storageKeys) {
       if (typeof snapshot?.data?.[key] === 'string') data.set(key, snapshot.data[key]);
@@ -274,4 +276,24 @@ async function startCloudDemo() {
   status.textContent = revision ? 'Dados de teste carregados do banco.' : 'Banco de testes conectado.';
   app.hidden = false;
   startDemo();
+
+  let checkingShared = false;
+  async function refreshShared() {
+    if (document.hidden || checkingShared) return;
+    checkingShared = true;
+    try {
+      const snapshot = await request('load', {});
+      const key = 'organizer-demo-gastos-v1-shared';
+      const incoming = JSON.stringify(snapshot?.shared ?? []);
+      if (incoming === data.get(key)) return;
+      data.set(key, incoming);
+      window.dispatchEvent(new Event('organizer-shared-updated'));
+    } catch {
+      // The next refresh will retry without changing the current view.
+    } finally {
+      checkingShared = false;
+    }
+  }
+  document.addEventListener('visibilitychange', refreshShared);
+  setInterval(refreshShared, 15000);
 }

@@ -96,6 +96,13 @@
                 <select id="category-subclass"></select>
               </div>
               <p class="hint" id="category-examples">Informe o nome ou selecione uma classificação.</p>
+              <div id="share-expense-field" hidden>
+                <label for="share-expense-recipient">Compartilhar gasto</label>
+                <select id="share-expense-recipient" aria-describedby="share-expense-hint">
+                  <option value="">Não compartilhar</option>
+                </select>
+                <p class="hint" id="share-expense-hint">O valor total será dividido entre as duas contas.</p>
+              </div>
             </div>
 
             <div class="grid">
@@ -561,6 +568,6 @@
     </dialog>
 
     <script defer src="./demo-database-config.js?v=1"></script>
-    <script defer src="./demo-cloud.js?v=salvamento-automatico-1"></script>
+    <script defer src="./demo-cloud.js?v=gasto-compartilhado-1"></script>
   </body>
 </html>
