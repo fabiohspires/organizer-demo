@@ -69,6 +69,11 @@ Trabalhe com HTML, CSS e JavaScript separados. Reutilize os seletores em etapas,
 - Contas recorrentes guardam nome, valor previsto, vencimento e classificação opcional. Exiba as previsões deste mês e do próximo e destaque as vencidas do mês anterior separadamente. Confirmar uma ocorrência gera uma única despesa associada. Parar a recorrência preserva pagamentos anteriores.
 - Na criação e edição de recorrências, **Compartilhar gasto** seleciona a outra conta por e-mail. Mantenha o valor total na previsão. Ao confirmar a ocorrência, aplique a divisão padrão em dois no lançamento e inclua as partes no Acerto do mês da data do pagamento. A recorrência em si não gera lançamento. Ao editar, preserve o ID e os pagamentos anteriores.
 
+## Exportação e backup
+
+- Em Configurações, exporte o mês do resumo em CSV UTF-8 com BOM, separador ponto e vírgula e valores com vírgula decimal. Inclua conta e cartão e identifique pagamentos de fatura. Escape valores de texto para evitar interpretação como fórmulas em planilhas.
+- O JSON versionado reúne os registros salvos da conta, as classificações, as partes recebidas e os acertos que envolvem a sessão autenticada. Aguarde o salvamento automático e não inclua credenciais ou tokens. O arquivo é uma cópia de dados, sem fluxo de restauração nesta etapa.
+
 ## Interface, testes e entrega
 
 - Preserve a interface em português, o visual bancário e os temas claro, escuro e do aparelho. Use rótulos acessíveis, foco visível e botões utilizáveis no celular. **Meu perfil** e **Configurações** são telas próprias com retorno ao início. A tela de login exibe um cartão centralizado.
