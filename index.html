@@ -71,9 +71,12 @@
             <div class="summary-opening"><span>Saldo anterior</span><strong id="opening-balance">R$ 0,00</strong></div>
             <div><span>Entradas do mês</span><strong id="income-total">R$ 0,00</strong></div>
             <div><span>Despesas do mês</span><strong id="total">R$ 0,00</strong></div>
+            <div><span>Seus gastos pessoais</span><strong id="personal-spending-total">R$ 0,00</strong></div>
+            <div><span>Sua parte nos compartilhados</span><strong id="shared-spending-total">R$ 0,00</strong></div>
           </div>
           <p class="hint summary-note">O saldo acompanha o extrato da conta. As despesas incluem as compras do cartão no mês de vencimento da fatura.</p>
           <p class="hint summary-note" id="credit-shares" hidden></p>
+          <p class="hint summary-note" id="unassigned-spending-note" hidden></p>
         </section>
 
         <div class="actions" aria-label="Tipo de lançamento">
@@ -614,6 +617,6 @@
     </dialog>
 
     <script defer src="./demo-database-config.js?v=1"></script>
-    <script defer src="./demo-cloud.js?v=recorrencias-compartilhadas-1"></script>
+    <script defer src="./demo-cloud.js?v=resumo-pessoal-1"></script>
   </body>
 </html>

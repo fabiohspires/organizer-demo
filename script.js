@@ -798,12 +798,26 @@ function shiftSummaryMonth(offset) {
   render();
 }
 
+function addPersonalSpending(totals, item, fromCard = false) {
+  if (!fromCard) {
+    const key = item.sharedWith || item.sharedReceived ? 'shared' : 'personal';
+    totals[key] += item.cents;
+  } else if (item.allocation === 'shared') {
+    totals.shared += Math.ceil(item.cents / 2);
+  } else if (item.allocation === 'self') {
+    totals.personal += item.cents;
+  } else if (item.allocation !== 'partner') {
+    totals.unassigned += item.cents;
+  }
+}
+
 function renderMonthlyTotal() {
   const month = currentSummaryMonth();
   let opening = 0;
   let income = 0;
   let spending = 0;
   let bankOutflow = 0;
+  const personalSpending = { personal: 0, shared: 0, unassigned: 0 };
   for (const expense of expenses) {
     const entryMonth = expense.date.slice(0, 7);
     if (entryMonth > month) continue;
@@ -813,20 +827,26 @@ function renderMonthlyTotal() {
       income += expense.cents;
     } else {
       bankOutflow += expense.cents;
-      if (!isInvoicePayment(expense)) spending += expense.cents;
+      if (!isInvoicePayment(expense)) {
+        spending += expense.cents;
+        addPersonalSpending(personalSpending, expense);
+      }
     }
   }
 
   const label = monthFormatter.format(new Date(month + '-15T12:00:00'));
   const shares = document.getElementById('credit-shares');
+  const personalTotal = document.getElementById('personal-spending-total');
+  const sharedTotal = document.getElementById('shared-spending-total');
+  const unassigned = document.getElementById('unassigned-spending-note');
   monthLabel.textContent = label;
   historyMonth.textContent = label;
   resetSummaryMonth.hidden = month === formatLocalDate().slice(0, 7);
   previousSummaryMonth.disabled = month === '0001-01';
   nextSummaryMonth.disabled = month === '9999-12';
   if (storageLoadFailed) {
-    shares.hidden = true;
-    for (const total of [openingBalance, incomeTotal, monthlyTotal, balanceTotal]) {
+    shares.hidden = unassigned.hidden = true;
+    for (const total of [openingBalance, incomeTotal, monthlyTotal, balanceTotal, personalTotal, sharedTotal]) {
       total.textContent = '—';
     }
     return;
@@ -837,6 +857,13 @@ function renderMonthlyTotal() {
   monthlyTotal.textContent = cardSpending === null ? '—' :
     formatCurrency(spending + cardSpending.reduce((sum, item) => sum + item.cents, 0));
   balanceTotal.textContent = formatCurrency(opening + income - bankOutflow);
+  cardSpending?.forEach((item) => addPersonalSpending(personalSpending, item, true));
+  personalTotal.textContent = cardSpending === null ? '—' : formatCurrency(personalSpending.personal);
+  sharedTotal.textContent = cardSpending === null ? '—' : formatCurrency(personalSpending.shared);
+  unassigned.hidden = !personalSpending.unassigned;
+  if (!unassigned.hidden) {
+    unassigned.textContent = 'Cartão sem divisão definida · ' + formatCurrency(personalSpending.unassigned);
+  }
   const assigned = cardSpending?.filter((item) => item.allocation);
   shares.hidden = !assigned?.length;
   if (!shares.hidden) {
