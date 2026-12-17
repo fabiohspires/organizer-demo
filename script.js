@@ -2438,11 +2438,13 @@ function createRecurringSection() {
   const panel = el('panel');
   const form = el('form');
   const categorySelect = el('category');
+  const shareSelect = el('share-recipient');
   const list = el('list');
   const monthSelect = el('month');
   const status = el('status');
   const open = el('open');
   let failed = false;
+  let editingBill = null;
   let bills = readBills();
 
   function readBills() {
@@ -2460,6 +2462,7 @@ function createRecurringSection() {
   function validBill(bill) {
     return bill && typeof bill.id === 'string' && typeof bill.name === 'string' && Boolean(bill.name.trim()) &&
       bill.name.length <= 80 && Number.isSafeInteger(bill.cents) && bill.cents > 0 &&
+      (bill.sharedWith === undefined || (typeof bill.sharedWith === 'string' && Boolean(bill.sharedWith) && bill.cents >= 2)) &&
       Number.isInteger(bill.day) && bill.day >= 1 && bill.day <= 31 &&
       typeof bill.startMonth === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(bill.startMonth);
   }
@@ -2527,13 +2530,17 @@ function createRecurringSection() {
       status.textContent = 'O pagamento deste mês já foi registrado.';
       return;
     }
+    if (bill.sharedWith && !(window.organizerDemoRecipients ?? []).some((account) => account.id === bill.sharedWith)) {
+      status.textContent = 'A outra conta não está disponível para compartilhar este pagamento.';
+      return;
+    }
     const choice = categoryForMovement({ ...bill, type: 'expense' });
     const entry = {
       id: createId(), type: 'expense', desc: bill.name, cents: bill.cents, date: today,
       category: choice || null, categoryId: bill.categoryId, usesCategoryName: false,
       recurrenceId: bill.id, recurrenceMonth: month,
     };
-    if (!saveExpenses([entry, ...latest])) {
+    if (!saveExpenses([applyExpenseShare(entry, bill.sharedWith), ...latest])) {
       status.textContent = 'Não foi possível registrar o pagamento.';
       return;
     }
@@ -2549,6 +2556,7 @@ function createRecurringSection() {
       status.textContent = 'Não foi possível remover a conta recorrente.';
       return;
     }
+    if (editingBill?.id === bill.id) toggleForm(false);
     draw();
     status.textContent = 'Previsão removida. Os pagamentos no histórico foram mantidos.';
     monthSelect.focus();
@@ -2560,9 +2568,18 @@ function createRecurringSection() {
       (overdue ? 'Venceu em ' : 'Prevista para ') + readableDate(dueDate(month, bill.day));
     const actions = node('div', undefined, 'recurring-actions');
     if (!paid && !storageLoadFailed) actions.append(button('Confirmar pagamento', () => pay(bill, month), 'secondary-button'));
-    if (!overdue) actions.append(button('Parar recorrência', () => stop(bill), 'recurring-stop'));
-    row.append(node('strong', bill.name + ' · ' + formatCurrency(paid ? paid.cents : bill.cents)),
-      node('p', caption, 'hint'), actions);
+    if (!overdue) {
+      actions.append(button('Editar conta', () => toggleForm(true, bill), 'secondary-button'),
+        button('Parar recorrência', () => stop(bill), 'recurring-stop'));
+    }
+    const total = paid ? (paid.sharedTotalCents ?? paid.cents) : bill.cents;
+    const shared = paid ? paid.sharedWith : bill.sharedWith;
+    row.append(node('strong', bill.name + ' · ' + formatCurrency(total)), node('p', caption, 'hint'));
+    if (shared) {
+      const ownCents = paid ? paid.cents : Math.ceil(bill.cents / 2);
+      row.append(node('p', 'Compartilhado · Sua parte: ' + formatCurrency(ownCents), 'hint'));
+    }
+    row.append(actions);
     return row;
   }
 
@@ -2594,12 +2611,21 @@ function createRecurringSection() {
     el('late').hidden = lateList.children.length === 0;
   }
 
-  function toggleForm(show) {
+  function toggleForm(show, bill = null) {
+    editingBill = show ? bill : null;
     form.hidden = !show;
     open.setAttribute('aria-expanded', String(show));
     if (show) {
       categorySelect.replaceChildren(option('', 'Sem classificação'), ...categoriesFor('expense').map((item) => option(item.id, categoryPath(item, 'expense'))));
-      categorySelect.value = '';
+      form.reset();
+      categorySelect.value = bill?.categoryId ?? '';
+      renderShareRecipients(shareSelect, bill?.sharedWith);
+      if (bill) {
+        el('name').value = bill.name;
+        el('amount').value = (bill.cents / 100).toFixed(2).replace('.', ',');
+        el('day').value = bill.day;
+      }
+      el('share-field').hidden = shareSelect.options.length < 2;
       el('name').focus();
     } else {
       open.focus();
@@ -2613,22 +2639,31 @@ function createRecurringSection() {
     event.preventDefault();
     const category = categoriesFor('expense').find((item) => item.id === categorySelect.value);
     const bill = {
-      id: createId(), name: el('name').value.trim(), cents: parseAmountInCents(el('amount').value),
-      day: Number(el('day').value), startMonth: formatLocalDate().slice(0, 7),
+      id: editingBill?.id ?? createId(), name: el('name').value.trim(), cents: parseAmountInCents(el('amount').value),
+      day: Number(el('day').value), startMonth: editingBill?.startMonth ?? formatLocalDate().slice(0, 7),
       category: category?.name ?? null, categoryId: category?.id ?? null,
     };
+    if (shareSelect.value) bill.sharedWith = shareSelect.value;
+    if (bill.sharedWith && Number.isSafeInteger(bill.cents) && bill.cents < 2) {
+      status.textContent = 'Use pelo menos R$ 0,02 para dividir a conta.';
+      el('amount').focus();
+      return;
+    }
     if (!validBill(bill)) {
       status.textContent = 'Informe nome, valor positivo e dia entre 1 e 31.';
       return;
     }
-    if (!persist([...bills, bill])) {
+    const editing = Boolean(editingBill);
+    const next = editing ? bills.map((item) => item.id === bill.id ? bill : item) : [...bills, bill];
+    if (!persist(next)) {
       status.textContent = 'Não foi possível salvar a conta mensal.';
       return;
     }
     form.reset();
     toggleForm(false);
     draw();
-    status.textContent = 'Conta cadastrada. Ela ainda não foi registrada como despesa.';
+    status.textContent = editing ? 'Conta recorrente atualizada.' :
+      'Conta cadastrada. Ela ainda não foi registrada como despesa.';
   });
 
   function show(focus) {
