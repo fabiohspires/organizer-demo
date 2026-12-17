@@ -329,6 +329,15 @@
             </section>
           </div>
         </div>
+        <section class="settings-section" aria-labelledby="export-title">
+          <h2 id="export-title">Exportação e backup</h2>
+          <button type="button" id="export-month-csv">Exportar mês em CSV</button>
+          <p class="hint">Usa o mês selecionado no resumo. Abra o arquivo no Excel ou em outra planilha.</p>
+          <p id="export-csv-status" class="notice" role="status"></p>
+          <button type="button" id="export-account-backup">Baixar backup da conta em JSON</button>
+          <p class="hint">Inclui os registros salvos, classificações, gastos compartilhados recebidos e acertos.</p>
+          <p id="export-backup-status" class="notice" role="status"></p>
+        </section>
       </section>
 
       <section class="panel utility-panel" id="credit-panel" aria-labelledby="credit-page-title" hidden>
@@ -617,6 +626,6 @@
     </dialog>
 
     <script defer src="./demo-database-config.js?v=1"></script>
-    <script defer src="./demo-cloud.js?v=resumo-pessoal-1"></script>
+    <script defer src="./demo-cloud.js?v=exportacao-1"></script>
   </body>
 </html>

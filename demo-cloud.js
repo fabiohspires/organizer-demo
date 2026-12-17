@@ -2,7 +2,7 @@
 
 function startDemo(onLoad) {
   const script = document.createElement('script');
-  script.src = './script.js?v=resumo-pessoal-1';
+  script.src = './script.js?v=exportacao-1';
   script.addEventListener('load', onLoad, { once: true });
   document.body.append(script);
 }
@@ -369,11 +369,48 @@ async function startCloudDemo() {
     showSelectedMonth();
   }
 
+  function setupBackup() {
+    const button = document.getElementById('export-account-backup');
+    const notice = document.getElementById('export-backup-status');
+    button.addEventListener('click', async () => {
+      button.disabled = true;
+      notice.textContent = 'Preparando a cópia da conta…';
+      try {
+        while (savedGeneration !== generation) {
+          if (!await flushSave()) throw new Error('Há alterações pendentes.');
+        }
+        const [snapshot, settlements] = await Promise.all([request('load', {}), request('export_settlements', {})]);
+        const records = Object.fromEntries(Object.entries(snapshot?.data ?? {})
+          .map(([key, value]) => [key, JSON.parse(value)]));
+        const exportedAt = new Date().toISOString();
+        const backup = {
+          format: 'organizer-account-backup',
+          version: 1,
+          exportedAt,
+          records,
+          classifications: categoryCatalog,
+          sharedReceived: snapshot?.shared ?? [],
+          settlements,
+        };
+        downloadOrganizerFile('organizer-backup-' + formatLocalDate() + '.json',
+          JSON.stringify(backup, null, 2), 'application/json');
+        notice.textContent = 'Cópia da conta exportada.';
+      } catch {
+        notice.textContent = 'Não foi possível exportar a cópia completa. Aguarde o salvamento e tente novamente.';
+      } finally {
+        button.disabled = false;
+      }
+    });
+  }
+
   setupProfile();
   document.querySelector('.footer-hint').textContent = 'As alterações são salvas automaticamente na conta. Os registros fictícios ficam disponíveis por 30 dias após o último salvamento.';
   status.textContent = revision ? 'Dados de teste carregados do banco.' : 'Banco de testes conectado.';
   app.hidden = false;
-  startDemo(setupSettlement);
+  startDemo(() => {
+    setupSettlement();
+    setupBackup();
+  });
 
   let checkingShared = false;
   async function refreshShared() {
