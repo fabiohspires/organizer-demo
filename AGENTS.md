@@ -65,6 +65,7 @@ Trabalhe com HTML, CSS e JavaScript separados. Reutilize os seletores em etapas,
 - **Estatísticas** tem navegação por mês, gastos por dia e detalhamento por Classe, Espécie e Subclasse. Permite filtrar conta, cartão ou ambos. Derive os números dos lançamentos atuais. Mostre também as despesas sem classificação.
 - Os limites mensais são definidos por classificação e mês. Use o ID estável da classificação. Compare o limite com as despesas da conta e as compras do cartão segundo a regra de contabilização da fatura. Alterar ou excluir um limite não muda o histórico.
 - Contas recorrentes guardam nome, valor previsto, vencimento e classificação opcional. Exiba as previsões deste mês e do próximo e destaque as vencidas do mês anterior separadamente. Confirmar uma ocorrência gera uma única despesa associada. Parar a recorrência preserva pagamentos anteriores.
+- Na criação e edição de recorrências, **Compartilhar gasto** seleciona a outra conta por e-mail. Mantenha o valor total na previsão. Ao confirmar a ocorrência, aplique a divisão padrão em dois no lançamento e inclua as partes no Acerto do mês da data do pagamento. A recorrência em si não gera lançamento. Ao editar, preserve o ID e os pagamentos anteriores.
 
 ## Interface, testes e entrega
 
