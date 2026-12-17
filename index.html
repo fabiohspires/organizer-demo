@@ -166,6 +166,8 @@
           <p class="hint" id="credit-empty">Cadastre um cartão para acompanhar suas faturas e compras parceladas.</p>
         </section>
 
+        <a class="insights-link" href="#acerto"><span><strong>Acerto do mês</strong><small>Veja quanto falta acertar nas despesas compartilhadas</small></span></a>
+
         <a class="insights-link" href="#estatisticas">
           <span class="insights-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
@@ -203,6 +205,30 @@
 
         <p class="hint footer-hint">Os dados ficam neste navegador. Não há sincronização nem backup.</p>
       </div>
+
+      <section class="panel utility-panel" id="settlement-panel" aria-labelledby="settlement-title" hidden>
+        <a class="back-link" href="#inicio">Voltar</a>
+        <div class="view-heading"><h1 id="settlement-title" tabindex="-1">Acerto do mês</h1></div>
+        <label for="settlement-month">Mês das despesas</label>
+        <input id="settlement-month" type="month" required>
+        <p id="settlement-status" role="status"></p>
+        <dl class="record-details" id="settlement-summary" hidden>
+          <div><dt>Você pagou</dt><dd id="settlement-own"></dd></div>
+          <div><dt id="settlement-partner-label"></dt><dd id="settlement-partner"></dd></div>
+          <div><dt>Sua parte nas despesas</dt><dd id="settlement-own-due"></dd></div>
+          <div><dt>Parte da outra conta</dt><dd id="settlement-partner-due"></dd></div>
+          <div><dt>Saldo do acerto</dt><dd id="settlement-balance"></dd></div>
+        </dl>
+        <form id="settlement-form" hidden>
+          <label for="settlement-amount">Valor já transferido (R$)</label>
+          <input id="settlement-amount" inputmode="decimal" required>
+          <button type="submit">Registrar acerto</button>
+        </form>
+        <section id="settlement-history" class="settings-section" hidden>
+          <h2>Acertos registrados</h2>
+          <ul id="settlement-entries"></ul>
+        </section>
+      </section>
 
       <section class="panel utility-panel" id="profile-panel" aria-labelledby="profile-title" hidden>
         <a class="back-link" href="#inicio" id="close-profile"><span aria-hidden="true">←</span> Voltar</a>
@@ -583,6 +609,6 @@
     </dialog>
 
     <script defer src="./demo-database-config.js?v=1"></script>
-    <script defer src="./demo-cloud.js?v=login-visual-1"></script>
+    <script defer src="./demo-cloud.js?v=acerto-mensal-1"></script>
   </body>
 </html>
