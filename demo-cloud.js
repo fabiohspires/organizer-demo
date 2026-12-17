@@ -1,8 +1,9 @@
 'use strict';
 
-function startDemo() {
+function startDemo(onLoad) {
   const script = document.createElement('script');
-  script.src = './script.js?v=acerto-mensal-1';
+  script.src = './script.js?v=acerto-mensal-2';
+  script.addEventListener('load', onLoad, { once: true });
   document.body.append(script);
 }
 
@@ -280,8 +281,6 @@ async function startCloudDemo() {
     const notice = byId('status');
     const submit = form.querySelector('button');
     const currency = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
-    const today = new Date();
-    month.value = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0');
     let pending = 0;
     let activeRequest;
     let loadVersion = 0;
@@ -352,17 +351,29 @@ async function startCloudDemo() {
         month.disabled = submit.disabled = false;
       }
     });
-    month.addEventListener('change', refresh);
-    window.addEventListener('hashchange', refresh);
-    refresh();
+    function showSelectedMonth() {
+      if (location.hash !== '#acerto') return;
+      month.value = currentSummaryMonth();
+      refresh();
+    }
+    month.addEventListener('change', () => {
+      if (!validSummaryMonth(month.value)) {
+        month.value = currentSummaryMonth();
+        return;
+      }
+      chooseSummaryMonth(month.value);
+      render();
+      refresh();
+    });
+    window.addEventListener('hashchange', showSelectedMonth);
+    showSelectedMonth();
   }
 
   setupProfile();
-  setupSettlement();
   document.querySelector('.footer-hint').textContent = 'As alterações são salvas automaticamente na conta. Os registros fictícios ficam disponíveis por 30 dias após o último salvamento.';
   status.textContent = revision ? 'Dados de teste carregados do banco.' : 'Banco de testes conectado.';
   app.hidden = false;
-  startDemo();
+  startDemo(setupSettlement);
 
   let checkingShared = false;
   async function refreshShared() {
