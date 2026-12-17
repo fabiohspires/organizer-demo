@@ -2,7 +2,7 @@
 
 function startDemo(onLoad) {
   const script = document.createElement('script');
-  script.src = './script.js?v=acerto-mensal-2';
+  script.src = './script.js?v=recorrencias-compartilhadas-1';
   script.addEventListener('load', onLoad, { once: true });
   document.body.append(script);
 }
