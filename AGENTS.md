@@ -1,0 +1,68 @@
+# AGENTS.md — Organizer
+
+## Escopo e ambientes
+
+O Organizer é um aplicativo de finanças domésticas em português do Brasil. Registra entradas, despesas da conta, compras no cartão e contas recorrentes. Exibe o saldo acumulado, faturas, estatísticas e limites mensais.
+
+- Este repositório publica a [demo](https://fabiohspires.github.io/organizer-demo/) no GitHub Pages. Use dados fictícios e o Supabase de testes. A demo exige uma das duas contas de teste provisionadas.
+- O ambiente privado e a futura versão 1.0 têm publicação e dados próprios. Valide as mudanças na demo antes de promover uma versão. A publicação da demo não autoriza alterar o ambiente privado.
+- Open Finance, importação automática por e-mail e acerto financeiro entre pessoas dependem de requisitos e aprovação próprios. Os fluxos atuais usam importação de arquivos e lançamentos manuais.
+
+## Organização do código
+
+| Arquivo | Responsabilidade |
+| --- | --- |
+| `index.html` | Estrutura, navegação, formulários, diálogos e acessibilidade |
+| `style.css` e `theme.js` | Visual responsivo e preferência de tema por navegador |
+| `script.js` | Validação, cálculos em centavos, formulários, cartões, importadores e relatórios |
+| `demo-cloud.js` | Login, perfil, conta ativa, salvamento automático e atualização dos gastos recebidos |
+| `demo-database-config.js` | Endereço e chave publicável do Supabase de testes |
+| `supabase/migrations/` | Migrações versionadas do banco |
+
+Trabalhe com HTML, CSS e JavaScript separados. Reutilize os seletores em etapas, os diálogos e os cálculos que já existem. Mantenha os nomes de campos legíveis, teste a mudança pelos fluxos normais da interface e evite dependências desnecessárias. Uma tarefa pontual pode ser concluída por um agente. Delegue quando a tarefa exigir ou o usuário pedir.
+
+## Conta, perfil e salvamento
+
+- Exija login nas contas provisionadas. O Supabase associa cada sessão a seu usuário e valida o acesso a seus dados no servidor. A interface exibe o nome da conta. **Meu perfil** permite editar o nome, solicitar a troca de e-mail com confirmação do provedor e alterar a senha após validar a atual. **Sair** fica no menu.
+- O salvamento no banco é automático para alterações nos dados financeiros. Use a fila de gravação, preserve as alterações pendentes quando a conexão falhar e tente novamente. Avise antes de abandonar uma tela com alterações pendentes. Ao sair, tente concluir o salvamento.
+- Use a revisão do snapshot para impedir que uma aba sobrescreva outra. Em conflito, sinalize a divergência. Uma tentativa repetida cujo conteúdo já foi salvo pode adotar a revisão confirmada.
+- Os snapshots da demo expiram 30 dias após o último salvamento. Preserve as chaves e identificadores dos registros existentes em migrações. Valide a recarga de dados antigos e proteja o conteúdo original quando houver erro de leitura.
+- Use a chave publicável no frontend. Guarde segredos e dados reais fora do repositório e da demo. Use dados fictícios em testes, exemplos e capturas.
+
+## Lançamentos e classificação
+
+- A tela inicial começa pelo **Resumo do mês**. Os botões **Adicionar entrada** e **Adicionar despesa** abrem seus formulários sob demanda. Os cartões aparecem antes de **Estatísticas**. Controle a ordem dos lançamentos pelo histórico, do mais recente ao mais antigo.
+- Nome e classificação são alternativas. Exija pelo menos um dos dois. Se a pessoa preencher o nome, preserve seu texto. Se escolher apenas uma classificação, use o nome do nível selecionado. Valide datas de calendário e valores positivos. Armazene dinheiro em centavos inteiros e exiba em BRL.
+- Em despesas e entradas, use **Classe → Espécie → Subclasse**. Mostre o nível seguinte quando houver opções e limpe as seleções inferiores ao mudar a escolha anterior. O nível mais específico escolhido identifica a classificação. Aplique esse fluxo na criação e edição de lançamentos e na inclusão de gastos no cartão.
+- Gerencie as classificações em **Configurações**, com árvores separadas para entradas e despesas. Preserve os IDs ao renomear ou mover itens. Ao excluir, arquive o item com confirmação e preserve o histórico. Resolva os itens filhos ativos antes de arquivar seu pai. Evite nomes duplicados entre itens ativos com o mesmo pai e tipo, ignorando caixa e acentos.
+- O histórico permite filtrar **Todos**, **Entradas**, **Despesas** e **Pagamentos de fatura**. Ao tocar no lançamento, abra os detalhes. Edite ou exclua a partir dos detalhes e confirme a exclusão. Mantenha o filtro independente do resumo mensal.
+
+## Gastos compartilhados
+
+- Em **Adicionar despesa** ou **Editar** uma despesa elegível, **Compartilhar gasto** lista a outra conta provisionada por e-mail. Informe o valor total. O banco registra metade em cada conta. Se o valor tiver centavos ímpares, o centavo excedente fica com quem lançou.
+- O lançamento de origem guarda o total, a conta destinatária e a parte do titular. A parte recebida é derivada do registro salvo, possui identificador estável e fica disponível na conta destinatária após a atualização dos dados. Exclua as partes recebidas do snapshot gravável da conta destinatária.
+- Quem lançou edita o valor total, escolhe a conta destinatária ou remove o compartilhamento. Ao remover a divisão, o valor integral volta para sua conta e a parte recebida desaparece. Ao excluir, a parte recebida também desaparece. A conta destinatária pode consultar o gasto.
+- O compartilhamento por e-mail se aplica às despesas da conta. Entradas, pagamentos de fatura e compras do cartão seguem seus fluxos próprios. A indicação de divisão na compra do cartão é uma classificação da compra e não cria a mesma despesa compartilhada entre contas.
+
+## Extrato, cartões e totais
+
+- **Importar extrato da conta** aceita o CSV bancário do Nubank e OFX bancário em reais. Leia o arquivo no navegador, mostre a prévia e contabilize apenas as linhas confirmadas. Preserve a data, a descrição e o identificador bancário. Valores positivos são entradas e valores negativos são saídas. Reutilize as regras de classificação quando houver correspondência e revise possíveis duplicatas.
+- Reimportar o mesmo identificador bancário não deve duplicar o lançamento. Identificadores distintos podem representar movimentos legítimos no mesmo dia e valor. Mantenha o importador da conta separado do importador de fatura.
+- Cada cartão tem nome, dia de fechamento, vencimento opcional e últimos quatro dígitos opcionais. A fatura lista compras e parcelas individuais. Uma compra até o dia de fechamento entra no ciclo do mês. Depois do fechamento, entra no próximo. Ajuste datas para o último dia em meses curtos. Distribua o total em até 60 parcelas sem perder centavos e conserve o ciclo originalmente salvo quando a data da compra não mudar.
+- O CSV de fatura é importado dentro do cartão. Revise as linhas antes de confirmar, preserve compras individuais e o valor cobrado no ciclo e proteja contra duplicatas. A linha de pagamento da fatura não é uma compra. Marcar uma fatura como paga é uma anotação que pode ser revista se o total mudar.
+- O **saldo acumulado** soma as entradas da conta e deduz suas saídas, incluindo pagamentos de fatura, até o mês selecionado. Traga o saldo líquido dos meses anteriores, mesmo em meses vazios. No total de despesas, conte as compras do cartão no mês de vencimento da fatura, ou no fechamento quando não houver vencimento. Exclua o pagamento da fatura desse total para evitar dupla contagem.
+- Associe um pagamento de extrato à fatura quando houver correspondência única pelo valor e pela janela de até dez dias do vencimento ou fechamento. Se a correspondência for ausente ou ambígua, preserve a saída da conta e indique que a fatura está sem detalhamento.
+
+## Estatísticas, limites e recorrências
+
+- **Estatísticas** tem navegação por mês, gastos por dia e detalhamento por Classe, Espécie e Subclasse. Permite filtrar conta, cartão ou ambos. Derive os números dos lançamentos atuais. Mostre também as despesas sem classificação.
+- Os limites mensais são definidos por classificação e mês. Use o ID estável da classificação. Compare o limite com as despesas da conta e as compras do cartão segundo a regra de contabilização da fatura. Alterar ou excluir um limite não muda o histórico.
+- Contas recorrentes guardam nome, valor previsto, vencimento e classificação opcional. Exiba as previsões deste mês e do próximo e destaque as vencidas do mês anterior separadamente. Confirmar uma ocorrência gera uma única despesa associada. Parar a recorrência preserva pagamentos anteriores.
+
+## Interface, testes e entrega
+
+- Preserve a interface em português, o visual bancário e os temas claro, escuro e do aparelho. Use rótulos acessíveis, foco visível e botões utilizáveis no celular. **Meu perfil** e **Configurações** são telas próprias com retorno ao início. A tela de login exibe um cartão centralizado.
+- Para testar, sirva os arquivos por HTTP local ou use a demo publicada. Use somente contas e registros fictícios. O ambiente local usa o mesmo banco de testes ao autenticar, conforme a configuração da demo.
+- Confirme os fluxos afetados e suas fronteiras. Para autenticação e persistência, teste as duas contas, recarga, isolamento, falha de rede e conflitos. Para gastos compartilhados, teste valor par e ímpar, edição, remoção e reflexo nos dois históricos. Para cálculos, confira a virada do mês, a importação repetida e a dupla contagem da fatura.
+- Use uma branch e um PR para alterações. Atualize as versões dos arquivos estáticos no HTML ou no carregador quando mudar JavaScript ou CSS. Distinga alteração no repositório de publicação verificada. Quando houver publicação, confirme o deploy e o fluxo na página final.
+- Atualize este guia quando uma regra de negócio ou um fluxo aprovado mudar. Registre testes realizados e limites da verificação sem afirmar que uma função foi testada quando só foi inspecionada.
