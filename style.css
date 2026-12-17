@@ -647,3 +647,102 @@ ul { list-style: none; padding: 0; margin: 0; }
 
 .demo-cloud-panel { margin: 1rem auto; padding-inline: 1rem; max-width: 48rem; }
 .demo-cloud-panel .back-link { margin-inline-start: .5rem; }
+
+
+body.demo-sign-in {
+  display: grid;
+  min-height: 100vh;
+  min-height: 100dvh;
+  place-items: center;
+  padding: clamp(1rem, 5vw, 3rem);
+  background:
+    radial-gradient(ellipse at 12% 8%, var(--accent-soft), transparent 55%),
+    radial-gradient(ellipse at 92% 100%, var(--soft), transparent 44%),
+    var(--background);
+}
+
+.demo-sign-in .demo-cloud-panel {
+  display: flex;
+  flex-direction: column;
+  width: min(100%, 27rem);
+  margin: 0;
+  padding: clamp(1.25rem, 5vw, 2.5rem);
+  border: 1px solid var(--border);
+  border-radius: 24px;
+  background: var(--surface);
+  box-shadow: 0 20px 60px rgba(10, 38, 29, 0.16), var(--shadow);
+}
+
+.demo-sign-in #demo-cloud-status {
+  order: 1;
+  margin-top: 0.875rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.demo-sign-in #demo-cloud-status:empty { margin: 0; }
+
+.login-form {
+  display: grid;
+  gap: 1rem;
+}
+
+.login-heading {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  margin-bottom: 0.5rem;
+}
+
+.login-mark {
+  display: grid;
+  flex: 0 0 3.25rem;
+  height: 3.25rem;
+  place-items: center;
+  border-radius: 16px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 1.55rem;
+  font-weight: 800;
+}
+
+.login-heading h1 {
+  font-size: clamp(1.65rem, 6vw, 2.2rem);
+  line-height: 1.1;
+  letter-spacing: -0.055em;
+}
+
+.login-heading p {
+  margin-top: 0.25rem;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.login-field label {
+  display: block;
+  margin-bottom: 0.35rem;
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+
+.login-field input {
+  width: 100%;
+  min-height: 3rem;
+  margin: 0;
+  border-radius: 12px;
+  background: var(--background);
+}
+
+.login-form .login-submit {
+  min-height: 3rem;
+  margin-top: 0.25rem;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 750;
+}
+
+.login-form .login-submit:hover:not(:disabled) { filter: brightness(0.94); }
+.login-form .login-submit:disabled { opacity: 0.65; }
+.login-form :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
