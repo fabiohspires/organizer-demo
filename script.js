@@ -590,6 +590,28 @@ function closeMovementForm() {
   returnButton.focus();
 }
 
+function renderShareRecipients(select, selected = '') {
+  const accounts = window.organizerDemoRecipients ?? [];
+  select.replaceChildren(new Option('Não compartilhar', ''), ...accounts.map((account) =>
+    new Option(account.email, account.id)));
+  if (selected && !accounts.some((account) => account.id === selected)) {
+    select.add(new Option('Conta compartilhada atual', selected));
+  }
+  select.value = selected;
+}
+
+function applyExpenseShare(expense, sharedWith) {
+  if (sharedWith) {
+    expense.sharedWith = sharedWith;
+    expense.sharedTotalCents = expense.cents;
+    expense.cents = Math.ceil(expense.cents / 2);
+  } else {
+    delete expense.sharedWith;
+    delete expense.sharedTotalCents;
+  }
+  return expense;
+}
+
 function openMovementForm(type) {
   if (!movementPanel.hidden && movementType === type) {
     descriptionInput.focus();
@@ -612,9 +634,7 @@ function openMovementForm(type) {
     ? 'Informe o nome ou escolha uma classificação de entrada.'
     : 'Informe o nome ou escolha uma classificação de despesa.';
   movementClassification.set(type);
-  shareRecipient.replaceChildren(new Option('Não compartilhar', ''), ...(
-    window.organizerDemoRecipients ?? []
-  ).map((account) => new Option(account.email, account.id)));
+  renderShareRecipients(shareRecipient);
   shareField.hidden = showingIncome || shareRecipient.options.length < 2;
   statusMessage.textContent = '';
   (showingIncome ? categoryInput : descriptionInput).focus();
@@ -842,15 +862,12 @@ function openExpenseDetails(expense, { restoreFocus, onChange = () => {} }) {
     categoryId: expense.categoryId ?? (expense.category ? legacyCategoryId(expense.category) : null),
     context: expense.sharedWith || expense.sharedReceived ? 'Gasto compartilhado' : payment ? 'Pagamento de fatura' : income ? 'Entrada' : 'Despesa',
     readOnly: expense.sharedReceived,
+    canShare: !income && !payment && !expense.sharedReceived,
     extra: expense.sharedWith ? [['Valor total compartilhado', formatCurrency(expense.sharedTotalCents)]] :
       payment ? [['Fatura', invoice ?? 'Fatura sem detalhamento']] : [],
-    save: ({ name: desc, cents, date, category, categoryId, usesCategoryName }) => {
-      if (expense.sharedWith && cents < 2) return 'Use pelo menos R$ 0,02 para dividir o gasto.';
-      const updated = { ...expense, desc, cents, date, category, categoryId, usesCategoryName };
-      if (expense.sharedWith) {
-        updated.sharedTotalCents = cents;
-        updated.cents = Math.ceil(cents / 2);
-      }
+    save: ({ name: desc, cents, date, category, categoryId, usesCategoryName, sharedWith }) => {
+      if (sharedWith && cents < 2) return 'Use pelo menos R$ 0,02 para dividir o gasto.';
+      const updated = applyExpenseShare({ ...expense, desc, cents, date, category, categoryId, usesCategoryName }, sharedWith);
       if (payment) updated.invoicePayment = true;
       if (!saveExpenses(expenses.map((item) => item.id === expense.id ? updated : item))) {
         return 'Não foi possível salvar a alteração neste navegador.';
@@ -984,8 +1001,7 @@ function handleExpenseSubmit(event) {
   const newExpense = {
     id: createId(),
     desc: description,
-    cents: sharedWith ? Math.ceil(amountInCents / 2) : amountInCents,
-    ...(sharedWith ? { sharedWith, sharedTotalCents: amountInCents } : {}),
+    cents: amountInCents,
     date: dateInput.value,
     type: movementType,
     category: category?.name ?? null,
@@ -993,7 +1009,7 @@ function handleExpenseSubmit(event) {
     usesCategoryName: !manualDescription,
   };
 
-  if (!saveExpenses([newExpense, ...expenses])) {
+  if (!saveExpenses([applyExpenseShare(newExpense, sharedWith), ...expenses])) {
     return;
   }
 
@@ -1863,6 +1879,7 @@ function createRecordDetails() {
   const classSelect = byId('category');
   const classification = createClassificationPicker('record-category', 'record-species', 'record-subclass');
   const installmentsInput = byId('installments');
+  const shareSelect = byId('share-recipient');
   const notice = byId('status');
   let record = null;
 
@@ -1906,6 +1923,11 @@ function createRecordDetails() {
     byId('close').focus();
   }
 
+  function updateEditAmountLabel() {
+    byId('amount-label').textContent = record.canShare && shareSelect.value ? 'Valor total compartilhado (R$)' :
+      record.csvKey ? 'Valor na fatura (R$)' : record.card ? 'Valor total da compra (R$)' : 'Valor (R$)';
+  }
+
   function openEdit() {
     classification.set(record.type, record.categoryId, record.category);
     nameInput.maxLength = record.csvKey ? 300 : record.bankId ? 240 : 80;
@@ -1913,7 +1935,9 @@ function createRecordDetails() {
     const amount = record.sharedTotalCents ?? record.cents;
     byId('amount').value = String(Math.floor(amount / 100)) + ',' + String(amount % 100).padStart(2, '0');
     byId('date').value = record.date;
-    byId('amount-label').textContent = record.sharedWith ? 'Valor total compartilhado (R$)' : record.csvKey ? 'Valor na fatura (R$)' : record.card ? 'Valor total da compra (R$)' : 'Valor (R$)';
+    renderShareRecipients(shareSelect, record.sharedWith);
+    byId('share-field').hidden = !record.canShare || shareSelect.options.length < 2;
+    updateEditAmountLabel();
     byId('date-label').textContent = record.csvKey ? 'Data no CSV' : record.card ? 'Data da compra' : 'Dia';
     byId('installments-field').hidden = !record.card || Boolean(record.csvKey);
     installmentsInput.disabled = !record.card || Boolean(record.csvKey);
@@ -1958,6 +1982,7 @@ function createRecordDetails() {
     }
     const fields = { name, category, categoryId, cents, date, installments, usesCategoryName: !typed };
     if (record.card) fields.allocation = byId('allocation').value || null;
+    if (record.canShare) fields.sharedWith = shareSelect.value;
     const error = record.save(fields);
     if (error) {
       notice.textContent = error;
@@ -1968,6 +1993,7 @@ function createRecordDetails() {
 
   byId('close').addEventListener('click', () => dialog.close());
   byId('edit').addEventListener('click', openEdit);
+  shareSelect.addEventListener('change', updateEditAmountLabel);
   byId('cancel-edit').addEventListener('click', () => {
     show('view');
     byId('edit').focus();
