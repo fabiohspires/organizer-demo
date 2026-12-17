@@ -5,18 +5,28 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Organizer · Controle de gastos</title>
     <script src="./theme.js?v=visual-bancario-1"></script>
-    <link rel="stylesheet" href="./style.css?v=banco-demo-1">
+    <link rel="stylesheet" href="./style.css?v=login-visual-1">
   </head>
   <body>
     <section class="demo-cloud-panel" id="demo-cloud-panel" aria-label="Banco de testes" hidden>
       <p id="demo-cloud-status" role="status"></p>
-      <form id="demo-login-form" hidden>
-        <h1>Entrar no Organizer Demo</h1>
-        <label for="demo-login-email">E-mail</label>
-        <input id="demo-login-email" type="email" autocomplete="username" required>
-        <label for="demo-login-password">Senha</label>
-        <input id="demo-login-password" type="password" autocomplete="current-password" required>
-        <button type="submit">Entrar</button>
+      <form id="demo-login-form" class="login-form" aria-labelledby="demo-login-title" hidden>
+        <header class="login-heading">
+          <span class="login-mark" aria-hidden="true">O</span>
+          <div>
+            <h1 id="demo-login-title">Organizer</h1>
+            <p>Entre com sua conta de teste.</p>
+          </div>
+        </header>
+        <div class="login-field">
+          <label for="demo-login-email">E-mail</label>
+          <input id="demo-login-email" type="email" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+        </div>
+        <div class="login-field">
+          <label for="demo-login-password">Senha</label>
+          <input id="demo-login-password" type="password" autocomplete="current-password" required>
+        </div>
+        <button type="submit" class="login-submit">Entrar</button>
       </form>
       <p id="demo-account" hidden></p>
     </section>
@@ -573,6 +583,6 @@
     </dialog>
 
     <script defer src="./demo-database-config.js?v=1"></script>
-    <script defer src="./demo-cloud.js?v=editar-compartilhamento-1"></script>
+    <script defer src="./demo-cloud.js?v=login-visual-1"></script>
   </body>
 </html>
