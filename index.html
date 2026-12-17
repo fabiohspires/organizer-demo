@@ -523,6 +523,11 @@
             <div><label for="recurring-day">Dia do vencimento</label><input id="recurring-day" required type="number" min="1" max="31" step="1"></div>
           </div>
           <label for="recurring-category">Classificação (opcional)</label><select id="recurring-category"></select>
+          <div id="recurring-share-field" hidden>
+            <label for="recurring-share-recipient">Compartilhar gasto</label>
+            <select id="recurring-share-recipient" aria-describedby="recurring-share-hint"></select>
+            <p class="hint" id="recurring-share-hint">A divisão entra nas duas contas quando você confirmar o pagamento.</p>
+          </div>
           <div class="recurring-actions"><button class="secondary-button" type="submit">Salvar conta mensal</button><button type="button" id="recurring-cancel">Cancelar</button></div>
         </form>
         <p id="recurring-status" class="notice" role="status"></p>
@@ -609,6 +614,6 @@
     </dialog>
 
     <script defer src="./demo-database-config.js?v=1"></script>
-    <script defer src="./demo-cloud.js?v=acerto-mensal-2"></script>
+    <script defer src="./demo-cloud.js?v=recorrencias-compartilhadas-1"></script>
   </body>
 </html>
