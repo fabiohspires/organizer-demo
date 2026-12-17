@@ -24,7 +24,7 @@ async function startCloudDemo() {
   const accountKey = 'organizer-demo-auth-v1';
   const loginForm = document.querySelector('#demo-login-form');
   const logout = document.querySelector('#demo-logout');
-  const accountLabel = document.querySelector('#demo-account');
+  const menuInitial = document.querySelector('#demo-menu-initial');
   let revision = 0;
   let generation = 0;
   let savedGeneration = 0;
@@ -79,10 +79,12 @@ async function startCloudDemo() {
   function showProfile() {
     const user = account.user;
     const name = user.user_metadata?.display_name || user.email.split('@')[0];
-    accountLabel.textContent = name;
+    const [firstCharacter] = name.trim() || user.email;
+    const initial = firstCharacter.toLocaleUpperCase('pt-BR');
+    menuInitial.textContent = initial;
     document.querySelector('#demo-profile-label').textContent = name;
     document.querySelector('#demo-profile-description').textContent = user.email;
-    document.querySelector('#demo-profile-initial').textContent = name[0].toLocaleUpperCase('pt-BR');
+    document.querySelector('#demo-profile-initial').textContent = initial;
     document.querySelector('#demo-profile-name').value = name;
   }
 
@@ -172,7 +174,6 @@ async function startCloudDemo() {
       });
       return;
     }
-    accountLabel.hidden = false;
     logout.hidden = false;
     logout.addEventListener('click', async () => {
       if (updatingProfile || logout.disabled) return;
