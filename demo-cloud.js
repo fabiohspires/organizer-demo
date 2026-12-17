@@ -13,7 +13,6 @@ async function startCloudDemo() {
   const app = document.querySelector('main');
   const panel = document.querySelector('#demo-cloud-panel');
   const status = document.querySelector('#demo-cloud-status');
-  const save = document.querySelector('#demo-cloud-save');
   const storageKeys = [
     '', '-categorias', '-cartoes-v1', '-recorrencias-v1', '-limites-v1', '-regras-extrato',
   ].map((suffix) => 'organizer-demo-gastos-v1' + suffix);
@@ -28,7 +27,9 @@ async function startCloudDemo() {
   let revision = 0;
   let generation = 0;
   let savedGeneration = 0;
-  let busy = false;
+  let saveTimer;
+  let saving;
+  let retryDelay = 1000;
   let conflict = false;
 
   async function authenticate(grant, body) {
@@ -141,10 +142,6 @@ async function startCloudDemo() {
     });
   }
 
-  function updateButton() {
-    save.disabled = busy || conflict || savedGeneration === generation;
-  }
-
   panel.hidden = false;
   app.hidden = true;
   {
@@ -175,12 +172,19 @@ async function startCloudDemo() {
     }
     accountLabel.hidden = false;
     logout.hidden = false;
-    logout.addEventListener('click', () => {
-      if (busy || updatingProfile) return;
-      if (savedGeneration !== generation && !window.confirm('Sair e perder as alterações ainda sem salvar?')) return;
-      savedGeneration = generation;
-      sessionStorage.removeItem(accountKey);
-      location.reload();
+    logout.addEventListener('click', async () => {
+      if (updatingProfile || logout.disabled) return;
+      logout.disabled = true;
+      document.querySelector('#account-menu').open = false;
+      try {
+        while (savedGeneration !== generation) {
+          if (!await flushSave()) return;
+        }
+        sessionStorage.removeItem(accountKey);
+        location.reload();
+      } finally {
+        logout.disabled = false;
+      }
     });
   }
 
@@ -194,7 +198,8 @@ async function startCloudDemo() {
       if (typeof snapshot?.data?.[key] === 'string') data.set(key, snapshot.data[key]);
     }
   } catch {
-    status.textContent = 'Não foi possível carregar esta conta. Saia e entre novamente com uma das contas de teste.';
+    sessionStorage.removeItem(accountKey);
+    status.textContent = 'Não foi possível carregar a conta. Recarregue a página para entrar novamente.';
     return;
   }
 
@@ -205,8 +210,8 @@ async function startCloudDemo() {
       data.set(key, value);
       if (!storageKeys.includes(key)) return;
       generation += 1;
-      if (!busy && !conflict) status.textContent = 'Há alterações de teste a salvar.';
-      updateButton();
+      if (!saving && !conflict) status.textContent = 'Aguardando salvamento automático…';
+      scheduleSave();
     },
   };
   window.addEventListener('beforeunload', (event) => {
@@ -215,37 +220,57 @@ async function startCloudDemo() {
     event.returnValue = '';
   });
 
-  save.hidden = false;
-  save.addEventListener('click', async () => {
-    if (save.disabled) return;
+  function scheduleSave(delay = 250) {
+    if (conflict || saving || saveTimer || savedGeneration === generation) return;
+    saveTimer = setTimeout(flushSave, delay);
+  }
+
+  function flushSave() {
+    clearTimeout(saveTimer);
+    saveTimer = undefined;
+    if (conflict) return Promise.resolve(false);
+    if (saving) return saving;
+    if (savedGeneration === generation) return Promise.resolve(true);
+
     const savingGeneration = generation;
     const snapshot = Object.fromEntries(storageKeys.filter((key) => data.has(key)).map((key) => [key, data.get(key)]));
-    busy = true;
-    status.textContent = 'Salvando no banco de testes…';
-    updateButton();
-    try {
-      const payload = { expected_revision: revision, snapshot };
-      const next = await request('save', payload);
-      if (next === null) {
-        conflict = true;
-        status.textContent = 'Outra aba mudou os dados. Confira esta tela antes de recarregar.';
-        return;
+    status.textContent = 'Salvando automaticamente…';
+    saving = (async () => {
+      try {
+        let next = await request('save', { expected_revision: revision, snapshot });
+        if (next === null) {
+          const remote = await request('load', {});
+          const alreadySaved = remote && storageKeys.every((key) => remote.data[key] === snapshot[key]);
+          if (!alreadySaved) {
+            conflict = true;
+            status.textContent = 'Outra aba salvou alterações. Revise os dados desta tela antes de recarregar.';
+            return false;
+          }
+          next = remote.revision;
+        }
+        revision = next;
+        savedGeneration = savingGeneration;
+        retryDelay = 1000;
+        status.textContent = savedGeneration === generation
+          ? 'Alterações salvas automaticamente.'
+          : 'Aguardando salvamento automático…';
+        return true;
+      } catch {
+        status.textContent = 'O banco está indisponível. Mantenha a página aberta enquanto tentamos salvar novamente.';
+        retryDelay = Math.min(retryDelay * 2, 30000);
+        return false;
+      } finally {
+        saving = undefined;
+        scheduleSave(savedGeneration < savingGeneration ? retryDelay : 250);
       }
-      revision = next;
-      savedGeneration = savingGeneration;
-      status.textContent = savedGeneration === generation
-        ? 'Dados de teste salvos no banco.'
-        : 'Há novas alterações de teste a salvar.';
-    } catch {
-      status.textContent = 'Falha ao salvar. Os dados seguem nesta tela. Tente novamente.';
-    } finally {
-      busy = false;
-      updateButton();
-    }
-  });
+    })();
+    return saving;
+  }
+
+  window.addEventListener('online', flushSave);
 
   setupProfile();
-  document.querySelector('.footer-hint').textContent = 'Os registros fictícios ficam na conta por 30 dias após o último salvamento.';
+  document.querySelector('.footer-hint').textContent = 'As alterações são salvas automaticamente na conta. Os registros fictícios ficam disponíveis por 30 dias após o último salvamento.';
   status.textContent = revision ? 'Dados de teste carregados do banco.' : 'Banco de testes conectado.';
   app.hidden = false;
   startDemo();
