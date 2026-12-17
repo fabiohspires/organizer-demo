@@ -2,7 +2,7 @@
 
 function startDemo() {
   const script = document.createElement('script');
-  script.src = './script.js?v=gasto-compartilhado-1';
+  script.src = './script.js?v=editar-compartilhamento-1';
   document.body.append(script);
 }
 

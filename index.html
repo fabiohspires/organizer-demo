@@ -529,6 +529,11 @@
         <label for="record-name">Nome</label>
         <input id="record-name" maxlength="80" aria-describedby="record-name-hint">
         <p class="hint" id="record-name-hint">Informe um nome ou escolha uma classificação.</p>
+        <div id="record-share-field" hidden>
+          <label for="record-share-recipient">Compartilhar gasto</label>
+          <select id="record-share-recipient" aria-describedby="record-share-hint"></select>
+          <p class="hint" id="record-share-hint">Informe o valor total. Ao compartilhar, o Organizer divide o valor entre as contas.</p>
+        </div>
         <div class="grid">
           <div>
             <label for="record-amount" id="record-amount-label">Valor (R$)</label>
@@ -568,6 +573,6 @@
     </dialog>
 
     <script defer src="./demo-database-config.js?v=1"></script>
-    <script defer src="./demo-cloud.js?v=gasto-compartilhado-1"></script>
+    <script defer src="./demo-cloud.js?v=editar-compartilhamento-1"></script>
   </body>
 </html>
