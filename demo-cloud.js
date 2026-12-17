@@ -147,8 +147,9 @@ async function startCloudDemo() {
   {
     try { account = JSON.parse(sessionStorage.getItem(accountKey)); } catch { account = null; }
     if (!account?.access_token) {
+      document.body.classList.add('demo-sign-in');
       loginForm.hidden = false;
-      status.textContent = 'Entre com sua conta de teste.';
+      status.textContent = '';
       loginForm.addEventListener('submit', async (event) => {
         event.preventDefault();
         const button = loginForm.querySelector('button');
