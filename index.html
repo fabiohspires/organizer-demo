@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Organizer · Controle de gastos</title>
     <script src="./theme.js?v=visual-bancario-1"></script>
-    <link rel="stylesheet" href="./style.css?v=login-visual-1">
+    <link rel="stylesheet" href="./style.css?v=login-recuperacao-1">
   </head>
   <body>
     <section class="demo-cloud-panel" id="demo-cloud-panel" aria-label="Banco de testes" hidden>
@@ -24,9 +24,32 @@
         </div>
         <div class="login-field">
           <label for="demo-login-password">Senha</label>
-          <input id="demo-login-password" type="password" autocomplete="current-password" required>
+          <div class="login-password-control">
+            <input id="demo-login-password" type="password" autocomplete="current-password" required>
+            <button type="button" class="login-secondary" id="demo-toggle-password" aria-controls="demo-login-password">Mostrar senha</button>
+          </div>
         </div>
-        <button type="submit" class="login-submit">Entrar</button>
+        <button type="submit" class="login-submit" id="demo-login-submit">Entrar</button>
+        <button type="button" class="login-secondary" id="demo-recover-password">Esqueci minha senha</button>
+      </form>
+      <form id="demo-reset-form" class="login-form" aria-labelledby="demo-reset-title" hidden>
+        <header class="login-heading">
+          <span class="login-mark" aria-hidden="true">O</span>
+          <div>
+            <h1 id="demo-reset-title">Redefinir senha</h1>
+            <p>Escolha uma nova senha para sua conta.</p>
+          </div>
+        </header>
+        <div class="login-field">
+          <label for="demo-reset-password">Nova senha</label>
+          <input id="demo-reset-password" type="password" autocomplete="new-password" minlength="6" required>
+        </div>
+        <div class="login-field">
+          <label for="demo-reset-confirmation">Confirme a nova senha</label>
+          <input id="demo-reset-confirmation" type="password" autocomplete="new-password" minlength="6" required>
+        </div>
+        <button type="submit" class="login-submit">Salvar nova senha</button>
+        <button type="button" class="login-secondary" id="demo-reset-back">Voltar para o login</button>
       </form>
     </section>
     <main hidden>
@@ -625,6 +648,6 @@
     </dialog>
 
     <script defer src="./demo-database-config.js?v=1"></script>
-    <script defer src="./demo-cloud.js?v=pagamentos-fatura-1"></script>
+    <script defer src="./demo-cloud.js?v=login-recuperacao-1"></script>
   </body>
 </html>

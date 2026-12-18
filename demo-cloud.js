@@ -22,7 +22,9 @@ async function startCloudDemo() {
   let refreshing;
   let updatingProfile = false;
   const accountKey = 'organizer-demo-auth-v1';
+  const lastLoginEmailKey = 'organizer-demo-last-login-email-v1';
   const loginForm = document.querySelector('#demo-login-form');
+  const resetForm = document.querySelector('#demo-reset-form');
   const logout = document.querySelector('#demo-logout');
   const menuInitial = document.querySelector('#demo-menu-initial');
   let revision = 0;
@@ -64,16 +66,155 @@ async function startCloudDemo() {
     return response.json();
   }
 
-  async function fetchUser(changes) {
+  async function requestUser(changes, headers) {
     const response = await fetch(endpoints.url + '/auth/v1/user', {
       method: changes ? 'PUT' : 'GET',
-      headers: await authorizedHeaders(),
+      headers,
       body: changes ? JSON.stringify(changes) : undefined,
       cache: 'no-store',
     });
+    return response;
+  }
+
+  async function fetchUser(changes) {
+    const response = await requestUser(changes, await authorizedHeaders());
     if (!response.ok) throw new Error('A atualização da conta falhou.');
     account.user = await response.json();
     sessionStorage.setItem(accountKey, JSON.stringify(account));
+  }
+
+  function setupLogin() {
+    const email = document.querySelector('#demo-login-email');
+    const password = document.querySelector('#demo-login-password');
+    const toggle = document.querySelector('#demo-toggle-password');
+    const submit = document.querySelector('#demo-login-submit');
+    const recover = document.querySelector('#demo-recover-password');
+
+    try {
+      if (!email.value) email.value = localStorage.getItem(lastLoginEmailKey) ?? '';
+    } catch {
+      // Login still works when browser storage is unavailable.
+    }
+
+    function showPassword(visible) {
+      password.type = visible ? 'text' : 'password';
+      toggle.textContent = visible ? 'Ocultar senha' : 'Mostrar senha';
+    }
+
+    function setBusy(busy) {
+      submit.disabled = busy;
+      recover.disabled = busy;
+    }
+
+    toggle.addEventListener('click', () => showPassword(password.type === 'password'));
+    loginForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if (submit.disabled) return;
+      setBusy(true);
+      status.textContent = 'Entrando…';
+      const loginEmail = email.value.trim();
+      try {
+        await authenticate('password', { email: loginEmail, password: password.value });
+        try {
+          localStorage.setItem(lastLoginEmailKey, loginEmail);
+        } catch {
+          // Browser storage is optional for remembering the address.
+        }
+        location.reload();
+      } catch {
+        status.textContent = 'Não foi possível entrar. Confira o e-mail e a senha e tente novamente.';
+        setBusy(false);
+      } finally {
+        password.value = '';
+        showPassword(false);
+      }
+    });
+
+    recover.addEventListener('click', async () => {
+      if (recover.disabled || !email.reportValidity()) return;
+      setBusy(true);
+      status.textContent = 'Solicitando link de recuperação…';
+      try {
+        const url = new URL(endpoints.url + '/auth/v1/recover');
+        url.searchParams.set('redirect_to', new URL('./', location.href).href);
+        const response = await fetch(url, {
+          method: 'POST',
+          headers: { apikey: endpoints.key, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: email.value.trim() }),
+        });
+        if (!response.ok) throw new Error('A solicitação de recuperação falhou.');
+        status.textContent = 'Se houver uma conta com esse e-mail, você receberá um link para redefinir a senha.';
+      } catch {
+        status.textContent = 'Não foi possível solicitar o link agora. Tente novamente em alguns minutos.';
+      } finally {
+        setBusy(false);
+      }
+    });
+  }
+
+  function showLogin(message = '') {
+    document.body.classList.add('demo-sign-in');
+    loginForm.hidden = false;
+    status.textContent = message;
+  }
+
+  function showPasswordReset(accessToken) {
+    const password = document.querySelector('#demo-reset-password');
+    const confirmation = document.querySelector('#demo-reset-confirmation');
+    const submit = resetForm.querySelector('button[type="submit"]');
+    const back = document.querySelector('#demo-reset-back');
+    document.body.classList.add('demo-sign-in');
+    resetForm.hidden = false;
+    password.focus();
+
+    function closeReset(message) {
+      accessToken = '';
+      resetForm.reset();
+      resetForm.hidden = true;
+      showLogin(message);
+      document.querySelector('#demo-login-email').focus();
+    }
+
+    back.addEventListener('click', () => closeReset(''));
+    resetForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      if (!accessToken || submit.disabled) return;
+      if (password.value !== confirmation.value) {
+        status.textContent = 'As novas senhas precisam ser iguais.';
+        confirmation.focus();
+        return;
+      }
+
+      submit.disabled = true;
+      back.disabled = true;
+      status.textContent = 'Salvando nova senha…';
+      try {
+        const response = await requestUser({ password: password.value }, {
+          apikey: endpoints.key,
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer ' + accessToken,
+        });
+        if (response.status === 401 || response.status === 403) {
+          closeReset('Este link expirou ou é inválido. Solicite um novo link de recuperação.');
+          return;
+        }
+        if (!response.ok) {
+          status.textContent = 'Não foi possível usar essa senha. Escolha uma senha diferente e tente novamente.';
+          return;
+        }
+        try {
+          sessionStorage.removeItem(accountKey);
+        } catch {
+          // The reset token is only held in memory.
+        }
+        closeReset('Senha redefinida. Entre com sua nova senha.');
+      } catch {
+        status.textContent = 'Não foi possível salvar agora. Confira sua conexão e tente novamente.';
+      } finally {
+        submit.disabled = false;
+        back.disabled = false;
+      }
+    });
   }
 
   function showProfile() {
@@ -147,31 +288,25 @@ async function startCloudDemo() {
 
   panel.hidden = false;
   app.hidden = true;
+  const callback = new URLSearchParams(location.hash.slice(1));
+  const isRecovery = callback.get('type') === 'recovery';
+  const expiredLink = callback.get('error_code') === 'otp_expired';
+  if (isRecovery || expiredLink) {
+    history.replaceState(history.state, '', location.pathname + location.search);
+    setupLogin();
+    const accessToken = callback.get('access_token');
+    if (isRecovery && accessToken && !callback.has('error')) {
+      showPasswordReset(accessToken);
+    } else {
+      showLogin('Este link expirou ou é inválido. Solicite um novo link de recuperação.');
+    }
+    return;
+  }
   {
     try { account = JSON.parse(sessionStorage.getItem(accountKey)); } catch { account = null; }
     if (!account?.access_token) {
-      document.body.classList.add('demo-sign-in');
-      loginForm.hidden = false;
-      status.textContent = '';
-      loginForm.addEventListener('submit', async (event) => {
-        event.preventDefault();
-        const button = loginForm.querySelector('button');
-        const password = document.querySelector('#demo-login-password');
-        button.disabled = true;
-        status.textContent = 'Entrando…';
-        try {
-          await authenticate('password', {
-            email: document.querySelector('#demo-login-email').value.trim(),
-            password: password.value,
-          });
-          location.reload();
-        } catch {
-          status.textContent = 'Não foi possível entrar. Confira o e-mail e a senha e tente novamente.';
-          button.disabled = false;
-        } finally {
-          password.value = '';
-        }
-      });
+      setupLogin();
+      showLogin();
       return;
     }
     logout.hidden = false;
