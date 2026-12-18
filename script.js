@@ -586,6 +586,24 @@ function createClassificationPicker(classId, speciesId, subclassId) {
   const subclass = document.getElementById(subclassId);
   const speciesField = document.getElementById(speciesId + '-field');
   const subclassField = document.getElementById(subclassId + '-field');
+  return bindClassificationPicker(classSelect, species, subclass, speciesField, subclassField);
+}
+
+function importClassification(type, initialId, name) {
+  const element = document.createElement('div');
+  const selects = ['Classe', 'Espécie', 'Subclasse'].map(label => {
+    const select = document.createElement('select');
+    select.setAttribute('aria-label', label + ' de ' + name);
+    element.append(select);
+    return select;
+  });
+  const [root, species, subclass] = selects;
+  const picker = bindClassificationPicker(root, species, subclass, species, subclass);
+  picker.set(type, initialId);
+  return { element, get value() { return picker.selectedId(); } };
+}
+
+function bindClassificationPicker(classSelect, species, subclass, speciesField, subclassField) {
   let type;
 
   function populate(select, items, placeholder, selected) {
@@ -870,12 +888,13 @@ function renderMonthlyTotal() {
   for (const expense of expenses) {
     const entryMonth = expense.date.slice(0, 7);
     if (entryMonth > month) continue;
+    const paid = expense.sharedReceived ? 0 : (expense.sharedTotalCents ?? expense.cents);
     if (entryMonth < month) {
-      opening += isIncome(expense) ? expense.cents : -expense.cents;
+      opening += isIncome(expense) ? expense.cents : -paid;
     } else if (isIncome(expense)) {
       income += expense.cents;
     } else {
-      bankOutflow += expense.cents;
+      bankOutflow += paid;
       if (!isInvoicePayment(expense)) {
         spending += expense.cents;
         addPersonalSpending(personalSpending, expense);
@@ -1266,9 +1285,10 @@ function createCreditSection() {
         detail.append(node('strong', '', item.name), node('small', '',
           [readableDate(item.date), category?.name, suspect ? 'Possível duplicata: confira antes de marcar.' : ''].filter(Boolean).join(' · ')));
         label.append(checkbox, detail, node('strong', 'credit-purchase-value', formatCurrency(item.cents)));
-        row.append(label);
+        const picker = importClassification('expense', category?.id, item.name);
+        row.append(label, picker.element);
         list.append(row);
-        selected.push({ item, key, checkbox, category });
+        selected.push({ item, key, checkbox, get category() { return activeCategories.find(entry => entry.id === picker.value); } });
         checkbox.addEventListener('change', updateSelection);
       }
       notice.textContent = [
@@ -2946,15 +2966,11 @@ function createStatementImport() {
       label.append(box, info, amount);
       const controls = document.createElement('div');
       controls.className = 'statement-category';
-      const category = document.createElement('select');
-      category.setAttribute('aria-label', 'Classificação de ' + tx.name);
       const key = flag ? '' : ruleKey(tx);
       const active = categoriesFor(tx.type);
       const savedId = rules.get(key);
       const suggested = active.find((item) => item.id === savedId);
-      category.add(new Option('Sem classificação', ''));
-      for (const item of active) category.add(new Option(categoryPath(item, tx.type), item.id));
-      category.value = suggested?.id ?? '';
+      const category = importClassification(tx.type, suggested?.id, tx.name);
       const hint = document.createElement('small');
       const rememberLabel = document.createElement('label');
       const remember = document.createElement('input');
@@ -2966,16 +2982,16 @@ function createStatementImport() {
         rememberLabel.hidden = !key || !category.value || category.value === suggested?.id;
         if (rememberLabel.hidden) remember.checked = false;
       };
-      category.addEventListener('change', updateCategory);
+      category.element.addEventListener('change', updateCategory);
       updateCategory();
-      controls.append(category, hint, rememberLabel);
+      controls.append(category.element, hint, rememberLabel);
       li.append(label, controls);
       list.append(li);
       choices.push({ tx, box, category, remember, key });
     }
     choices.sort((left, right) => Number(Boolean(left.category.value)) - Number(Boolean(right.category.value)));
     for (const { box, category } of choices) {
-      list.append(category.closest('li'));
+      list.append(category.element.closest('li'));
       box.addEventListener('change', updateTotal);
     }
     notice.textContent = [
