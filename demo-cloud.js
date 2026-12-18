@@ -87,6 +87,7 @@ async function startCloudDemo() {
     const email = document.querySelector('#demo-login-email');
     const password = document.querySelector('#demo-login-password');
     const toggle = document.querySelector('#demo-toggle-password');
+    const [showIcon, hideIcon] = toggle.querySelectorAll('svg');
     const submit = document.querySelector('#demo-login-submit');
     const recover = document.querySelector('#demo-recover-password');
 
@@ -98,7 +99,9 @@ async function startCloudDemo() {
 
     function showPassword(visible) {
       password.type = visible ? 'text' : 'password';
-      toggle.textContent = visible ? 'Ocultar senha' : 'Mostrar senha';
+      toggle.setAttribute('aria-label', visible ? 'Ocultar senha' : 'Mostrar senha');
+      showIcon.toggleAttribute('hidden', visible);
+      hideIcon.toggleAttribute('hidden', !visible);
     }
 
     function setBusy(busy) {
