@@ -75,6 +75,8 @@ h4 { font-size: 0.85rem; }
 }
 .account-menu summary::-webkit-details-marker { display: none; }
 .menu-avatar {
+  color: var(--accent);
+  text-decoration: none;
   position: absolute;
   right: 0;
   top: 0;

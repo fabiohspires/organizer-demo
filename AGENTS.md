@@ -43,7 +43,7 @@ Trabalhe com HTML, CSS e JavaScript separados. Reutilize os seletores em etapas,
 - Em **Adicionar despesa** ou **Editar** uma despesa elegível, **Compartilhar gasto** lista a outra conta provisionada por e-mail. Informe o valor total. O banco registra metade em cada conta. Se o valor tiver centavos ímpares, o centavo excedente fica com quem lançou.
 - O lançamento de origem guarda o total, a conta destinatária e a parte do titular. A parte recebida é derivada do registro salvo, possui identificador estável e fica disponível na conta destinatária após a atualização dos dados. Exclua as partes recebidas do snapshot gravável da conta destinatária.
 - Quem lançou edita o valor total, escolhe a conta destinatária ou remove o compartilhamento. Ao remover a divisão, o valor integral volta para sua conta e a parte recebida desaparece. Ao excluir, a parte recebida também desaparece. A conta destinatária pode consultar o gasto.
-- O compartilhamento por e-mail se aplica às despesas da conta. Entradas, pagamentos de fatura e compras do cartão seguem seus fluxos próprios. A indicação de divisão na compra do cartão é uma classificação da compra e não cria a mesma despesa compartilhada entre contas.
+- O compartilhamento por e-mail se aplica às despesas da conta e à edição de compras do cartão. No cartão, a outra conta recebe metade do valor registrado na data da compra, inclusive quando o registro é uma parcela importada. O Acerto usa essa mesma data. A fatura do titular mantém o valor integral. A divisão sem destinatário continua sendo uma classificação da compra. Entradas e pagamentos de fatura seguem seus fluxos próprios.
 
 ## Acerto do mês
 
