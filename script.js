@@ -223,6 +223,7 @@ function applyCategoryChange(type, nextList, message, focusId) {
     movementClassification.set(type, movementClassification.selectedId());
   }
   renderExpenseList();
+  if (type === 'expense') renderMonthlyTotal();
   categoryStatus.textContent = message;
   return true;
 }
@@ -878,11 +879,66 @@ function addPersonalSpending(totals, item, fromCard = false) {
   }
 }
 
+function statisticsPath(record, byId, catalog) {
+  if (record.cardName) return [{ id: 'source:credit', name: 'Cartão de crédito' }];
+  const id = record.categoryId ?? (record.category ? legacyCategoryId(record.category) : null);
+  const category = byId.get(id);
+  if (category) return categoryLineage(category, catalog);
+  const name = record.category || 'Sem classificação';
+  return [{ id: 'label:' + name, name }];
+}
+
+function renderCategoryChart(records) {
+  const legend = document.getElementById('chart-legend');
+  const message = document.getElementById('chart-message');
+  const ring = document.querySelector('.chart-ring');
+  const catalog = categoryCatalog.expense;
+  const byId = new Map(catalog.map((item) => [item.id, item]));
+  const groups = new Map();
+  for (const record of records ?? []) {
+    // A classe do cartão inclui os abatimentos das antecipações.
+    const [category] = statisticsPath(record, byId, catalog);
+    const group = groups.get(category.id) ?? { label: category.name, cents: 0 };
+    group.cents += record.cents;
+    groups.set(category.id, group);
+  }
+  const entries = [...groups.values()].filter((item) => item.cents > 0)
+    .sort((a, b) => b.cents - a.cents || categoryCollator.compare(a.label, b.label));
+  legend.replaceChildren();
+  legend.hidden = !entries.length;
+  message.hidden = !!entries.length;
+  message.textContent = records ? 'Nenhuma despesa neste mês.' : 'Gastos indisponíveis.';
+  document.getElementById('chart-total').textContent = monthlyTotal.textContent;
+  ring.style.removeProperty('background');
+  if (!entries.length) return;
+
+  const colors = ['#204f3d', '#acc6ad', '#ce9033', '#b65337', '#547a89', '#93789d'];
+  const percent = new Intl.NumberFormat('pt-BR', { style: 'percent', maximumFractionDigits: 1 });
+  const total = entries.reduce((sum, item) => sum + item.cents, 0);
+  const stops = [];
+  let subtotal = 0;
+  for (const [index, entry] of entries.entries()) {
+    const color = colors[index] ?? 'hsl(' + (index * 137.5 % 360) + ' 40% 47%)';
+    subtotal += entry.cents;
+    stops.push(color + ' 0 ' + (100 * subtotal / total) + '%');
+    const row = document.createElement('li');
+    row.style.setProperty('--slice', color);
+    const label = document.createElement('span');
+    label.textContent = entry.label + ' · ' + percent.format(entry.cents / total);
+    const value = document.createElement('strong');
+    value.textContent = formatCurrency(entry.cents);
+    row.append(label, value);
+    legend.append(row);
+  }
+  ring.style.background = 'conic-gradient(' + stops.join(', ') + ')';
+}
+
 function renderMonthlyTotal() {
   const month = currentSummaryMonth();
   let opening = 0;
   let income = 0;
   let spending = 0;
+  const monthlyExpenses = [];
   let bankOutflow = 0;
   let invoicePayments = 0;
   const personalSpending = { personal: 0, shared: 0, unassigned: 0 };
@@ -900,6 +956,7 @@ function renderMonthlyTotal() {
         invoicePayments += paid;
       } else {
         spending += expense.cents;
+        monthlyExpenses.push(expense);
         // A divisão pessoal vem das compras originais da fatura.
         if (!expense.advanceCard) addPersonalSpending(personalSpending, expense);
       }
@@ -931,6 +988,7 @@ function renderMonthlyTotal() {
     for (const total of [openingBalance, incomeTotal, monthlyTotal, balanceTotal, personalTotal, sharedTotal]) {
       total.textContent = '—';
     }
+    renderCategoryChart(null);
     return;
   }
   openingBalance.textContent = formatCurrency(opening);
@@ -938,6 +996,7 @@ function renderMonthlyTotal() {
   const cardSpending = creditSection.monthlyPurchases(month);
   monthlyTotal.textContent = cardSpending === null ? '—' :
     formatCurrency(spending + cardSpending.reduce((sum, item) => sum + item.cents, 0));
+  renderCategoryChart(cardSpending === null ? null : monthlyExpenses.concat(cardSpending));
   balanceTotal.textContent = formatCurrency(opening + income - bankOutflow);
   for (const item of cardSpending ?? []) {
     if (!item.advanceOffset) addPersonalSpending(personalSpending, item, true);
@@ -2591,14 +2650,6 @@ function createStatisticsSection() {
   function sortedCategories(totals) {
     return [...totals].sort((a, b) =>
       b[1].cents - a[1].cents || categoryCollator.compare(a[1].label, b[1].label));
-  }
-
-  function statisticsPath(record, byId, catalog) {
-    if (record.cardName) return [{ id: 'source:credit', name: 'Cartão de crédito' }];
-    const category = byId.get(record.categoryId);
-    if (category) return categoryLineage(category, catalog);
-    const name = record.category || 'Sem classificação';
-    return [{ id: 'label:' + name, name }];
   }
 
   function calculate(records) {
