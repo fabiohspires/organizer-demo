@@ -283,15 +283,7 @@ ul { list-style: none; padding: 0; margin: 0; }
 .credit-purchase > label { margin-top: 0.65rem; }
 .credit-purchases { margin-top: 1rem; }
 .credit-purchases h2 { margin-bottom: 0.4rem; }
-.credit-purchase-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 0.35rem;
-  padding: 0.2rem 0;
-  border-top: 1px solid var(--border);
-}
-.credit-purchase-delete { padding-inline: 0.5rem; font-size: 0.8rem; }
+.credit-purchase-row { padding: 0.2rem 0; border-top: 1px solid var(--border); }
 .credit-purchase-detail { min-width: 0; overflow-wrap: anywhere; }
 .credit-purchase-detail small { display: block; }
 .credit-purchase-value { max-width: 15ch; overflow-wrap: anywhere; text-align: right; }
