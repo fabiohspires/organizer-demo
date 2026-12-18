@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Organizer · Controle de gastos</title>
     <script src="./theme.js?v=visual-bancario-1"></script>
-    <link rel="stylesheet" href="./style.css?v=cartao-excluir-gasto-1">
+    <link rel="stylesheet" href="./style.css?v=cartao-excluir-todos-1">
   </head>
   <body>
     <section class="demo-cloud-panel" id="demo-cloud-panel" aria-label="Banco de testes" hidden>
@@ -432,6 +432,7 @@
             <button type="button" class="secondary-button" id="credit-open-purchase" aria-controls="credit-purchase-form" aria-expanded="false">+ Adicionar gasto</button>
             <button id="credit-open-import" type="button" aria-expanded="false" aria-controls="credit-import-form">Importar fatura CSV</button>
             <button type="button" id="credit-edit-card">Editar cartão</button>
+            <button type="button" class="record-danger" id="credit-clear-purchases" disabled>Excluir todos os gastos</button>
           </div>
           <form class="credit-purchase" id="credit-purchase-form" hidden>
             <h2>Nova compra</h2>
@@ -661,6 +662,6 @@
     </dialog>
 
     <script defer src="./demo-database-config.js?v=1"></script>
-    <script defer src="./demo-cloud.js?v=cartao-excluir-gasto-1"></script>
+    <script defer src="./demo-cloud.js?v=cartao-excluir-todos-1"></script>
   </body>
 </html>
