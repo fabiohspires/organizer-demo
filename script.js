@@ -46,6 +46,29 @@ const submitButton = document.getElementById('submit-movement');
 const incomeTotal = document.getElementById('income-total');
 const balanceTotal = document.getElementById('balance-total');
 const openingBalance = document.getElementById('opening-balance');
+const invoicePreferenceKey = 'organizer-summary-include-invoice-payment';
+const invoiceSummary = document.createElement('div');
+invoiceSummary.className = 'hint summary-note';
+const invoiceAmount = document.createElement('p');
+const invoiceOption = document.createElement('label');
+const includeInvoice = document.createElement('input');
+includeInvoice.type = 'checkbox';
+try {
+  includeInvoice.checked = window.localStorage.getItem(invoicePreferenceKey) === 'true';
+} catch {
+  // A opção continua disponível durante a sessão.
+}
+includeInvoice.addEventListener('change', () => {
+  try {
+    window.localStorage.setItem(invoicePreferenceKey, String(includeInvoice.checked));
+  } catch {
+    // A opção continua disponível durante a sessão.
+  }
+  renderMonthlyTotal();
+});
+invoiceOption.append(includeInvoice, ' Incluir pagamentos de fatura em “Despesas do mês”');
+invoiceSummary.append(invoiceAmount, invoiceOption);
+document.querySelector('.summary-note').after(invoiceSummary);
 
 
 const accountMenu = document.getElementById('account-menu');
@@ -884,6 +907,7 @@ function renderMonthlyTotal() {
   let income = 0;
   let spending = 0;
   let bankOutflow = 0;
+  let invoicePayments = 0;
   const personalSpending = { personal: 0, shared: 0, unassigned: 0 };
   for (const expense of expenses) {
     const entryMonth = expense.date.slice(0, 7);
@@ -895,7 +919,9 @@ function renderMonthlyTotal() {
       income += expense.cents;
     } else {
       bankOutflow += paid;
-      if (!isInvoicePayment(expense)) {
+      if (isInvoicePayment(expense)) {
+        invoicePayments += paid;
+      } else {
         spending += expense.cents;
         addPersonalSpending(personalSpending, expense);
       }
@@ -912,6 +938,8 @@ function renderMonthlyTotal() {
   resetSummaryMonth.hidden = month === formatLocalDate().slice(0, 7);
   previousSummaryMonth.disabled = month === '0001-01';
   nextSummaryMonth.disabled = month === '9999-12';
+  invoiceAmount.textContent = 'Pagamentos de fatura: ' + (storageLoadFailed ? '—' : formatCurrency(invoicePayments));
+  includeInvoice.disabled = storageLoadFailed;
   if (storageLoadFailed) {
     shares.hidden = unassigned.hidden = true;
     for (const total of [openingBalance, incomeTotal, monthlyTotal, balanceTotal, personalTotal, sharedTotal]) {
@@ -923,7 +951,8 @@ function renderMonthlyTotal() {
   incomeTotal.textContent = formatCurrency(income);
   const cardSpending = creditSection.monthlyPurchases(month);
   monthlyTotal.textContent = cardSpending === null ? '—' :
-    formatCurrency(spending + cardSpending.reduce((sum, item) => sum + item.cents, 0));
+    formatCurrency(spending + cardSpending.reduce((sum, item) => sum + item.cents, 0) +
+      (includeInvoice.checked ? invoicePayments : 0));
   balanceTotal.textContent = formatCurrency(opening + income - bankOutflow);
   cardSpending?.forEach((item) => addPersonalSpending(personalSpending, item, true));
   personalTotal.textContent = cardSpending === null ? '—' : formatCurrency(personalSpending.personal);
