@@ -2,7 +2,7 @@
 
 function startDemo(onLoad) {
   const script = document.createElement('script');
-  script.src = './script.js?v=antecipacoes-conta-1';
+  script.src = './script.js?v=salvia-1';
   script.addEventListener('load', onLoad, { once: true });
   document.body.append(script);
 }
