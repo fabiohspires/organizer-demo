@@ -1744,7 +1744,7 @@ function createCreditSection() {
     renderInvoice(card);
   }
 
-  function openCardPurchase(card, purchase, { invoice = null, restoreFocus, onChange = () => {} }) {
+  function openCardPurchase(card, purchase, { invoice = null, restoreFocus, onChange = () => {}, confirmRemoval = false }) {
     const category = categoryForMovement({ ...purchase, type: 'expense' });
     const name = purchase.usesCategoryName ? category || purchase.name : purchase.name;
     const extra = purchase.csvKey ? [
@@ -1798,7 +1798,7 @@ function createCreditSection() {
         onChange('Compra excluída de todas as faturas.');
       },
       restoreFocus,
-    });
+    }, { confirmRemoval });
   }
 
   function renderInvoice(card) {
@@ -1826,12 +1826,25 @@ function createCreditSection() {
       const detail = node('span', 'credit-purchase-detail');
       detail.append(node('strong', '', description), node('small', '', meta.join(' · ')));
       const line = recordTrigger(purchase.id, 'credit-purchase-line');
+      const invoice = { cents, index, month: invoiceMonth, inCardView: true };
       line.addEventListener('click', () => openCardPurchase(card, purchase, {
-        invoice: { cents, index, month: invoiceMonth, inCardView: true },
+        invoice,
         restoreFocus: () => focusRecord(list, purchase.id, addPurchase),
       }));
       line.append(detail, node('strong', 'credit-purchase-value', formatCurrency(cents)), recordChevron());
-      row.append(line);
+      const remove = node('button', 'record-danger credit-purchase-delete', 'Excluir');
+      remove.type = 'button';
+      remove.setAttribute('aria-label', 'Excluir ' + description);
+      remove.setAttribute('aria-haspopup', 'dialog');
+      remove.addEventListener('click', () => openCardPurchase(card, purchase, {
+        invoice,
+        confirmRemoval: true,
+        restoreFocus: () => {
+          if (remove.isConnected) remove.focus();
+          else focusRecord(list, purchase.id, addPurchase);
+        },
+      }));
+      row.append(line, remove);
       list.append(row);
     }
   }
@@ -2001,6 +2014,7 @@ function createRecordDetails() {
   const shareSelect = byId('share-recipient');
   const notice = byId('status');
   let record = null;
+  let openedForRemoval = false;
 
   function show(screen) {
     view.hidden = screen !== 'view';
@@ -2030,8 +2044,9 @@ function createRecordDetails() {
     }
   }
 
-  function open(nextRecord) {
+  function open(nextRecord, { confirmRemoval = false } = {}) {
     record = nextRecord;
+    openedForRemoval = confirmRemoval && !record.readOnly;
     byId('context').textContent = record.context;
     byId('title').textContent = record.card ? 'Detalhes da compra' : 'Detalhes do lançamento';
     byId('edit').hidden = Boolean(record.readOnly);
@@ -2039,7 +2054,8 @@ function createRecordDetails() {
     renderDetails();
     show('view');
     dialog.showModal();
-    byId('close').focus();
+    if (openedForRemoval) showRemovalConfirmation();
+    else byId('close').focus();
   }
 
   function updateEditAmountLabel() {
@@ -2117,14 +2133,20 @@ function createRecordDetails() {
     show('view');
     byId('edit').focus();
   });
-  byId('delete').addEventListener('click', () => {
+  function showRemovalConfirmation() {
     show('confirm');
     byId('confirm-text').textContent = record.card
-      ? (record.csvKey ? 'Excluir este lançamento importado da fatura?' : 'Excluir esta compra? Todas as parcelas serão removidas das faturas.')
+      ? 'Excluir “' + record.name + '”?' +
+        (record.csvKey ? ' O lançamento será removido da fatura.' : ' Todas as parcelas desta compra serão removidas das faturas.')
       : 'Excluir este lançamento? Ele será removido do histórico e dos totais.';
     byId('cancel-delete').focus();
-  });
+  }
+  byId('delete').addEventListener('click', showRemovalConfirmation);
   byId('cancel-delete').addEventListener('click', () => {
+    if (openedForRemoval) {
+      dialog.close();
+      return;
+    }
     show('view');
     byId('delete').focus();
   });
