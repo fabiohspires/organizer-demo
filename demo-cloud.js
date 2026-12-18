@@ -228,7 +228,6 @@ async function startCloudDemo() {
     menuInitial.textContent = initial;
     document.querySelector('#demo-profile-label').textContent = name;
     document.querySelector('#demo-profile-description').textContent = user.email;
-    document.querySelector('#demo-profile-initial').textContent = initial;
     document.querySelector('#demo-profile-name').value = name;
   }
 
