@@ -54,6 +54,8 @@ Trabalhe com HTML, CSS e JavaScript separados. Reutilize os seletores em etapas,
 
 ## Extrato, cartões e totais
 
+- Na importação da fatura, separe pagamentos recebidos das compras. Permita confirmar antecipações da fatura selecionada e revisar a escolha ao reimportar o CSV. Abata as antecipações do valor a quitar, preserve o valor das compras nas estatísticas e contabilize a saída original pelo extrato da conta.
+
 - Na prévia do extrato, deixe desmarcados os débitos reconhecidos como cartão de crédito, inclusive pagamentos de fatura. A seleção da linha controla a importação. Em Estatísticas, agrupe as compras de todos os cartões na classe **Cartão de crédito**, preservando a classificação individual de cada compra.
 
 - **Importar extrato da conta** aceita o CSV bancário do Nubank e OFX bancário em reais. Leia o arquivo no navegador, mostre a prévia e contabilize apenas as linhas confirmadas. Preserve a data, a descrição e o identificador bancário. Valores positivos são entradas e valores negativos são saídas. Reutilize as regras de classificação quando houver correspondência e revise possíveis duplicatas.
