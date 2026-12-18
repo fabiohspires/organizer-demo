@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Organizer · Controle de gastos</title>
     <script src="./theme.js?v=visual-bancario-1"></script>
-    <link rel="stylesheet" href="./style.css?v=cartao-excluir-todos-1">
+    <link rel="stylesheet" href="./style.css?v=saldo-quitacao-1">
   </head>
   <body>
     <section class="demo-cloud-panel" id="demo-cloud-panel" aria-label="Banco de testes" hidden>
@@ -421,9 +421,14 @@
               <div id="credit-paid-date-field" hidden>
                 <label for="credit-paid-date">Data da quitação</label>
                 <input id="credit-paid-date" type="date" min="0001-01-01" required>
+                <details id="credit-statement-payments-field" hidden>
+                  <summary>Pagamentos já importados no extrato</summary>
+                  <p class="hint">Marque os pagamentos desta fatura, inclusive antecipações. Só a diferença será descontada na quitação.</p>
+                  <div id="credit-statement-payments"></div>
+                </details>
               </div>
               <button type="button" id="credit-toggle-paid" class="secondary-button">Marcar como paga</button>
-              <p class="hint">A quitação inclui as compras nas despesas do mês. O extrato registra a saída da conta.</p>
+              <p class="hint">Ao quitar, as compras entram nas despesas e o pagamento reduz o saldo da conta.</p>
             </div>
             <button type="button" class="credit-current" id="credit-current">Ver fatura atual</button>
           </section>
@@ -487,7 +492,7 @@
             <p class="hint" id="credit-purchases-empty">Nenhum gasto nesta fatura.</p>
             <ul id="credit-purchases-list"></ul>
           </section>
-          <p class="hint credit-footnote">Compras feitas depois do fechamento entram na próxima fatura. Marque como paga quando quitar o total. Importe os pagamentos, inclusive parciais, pelo extrato para atualizar o saldo da conta.</p>
+          <p class="hint credit-footnote">Compras feitas depois do fechamento entram na próxima fatura. Marque como paga quando quitar o total.</p>
         </div>
       </section>
 
@@ -662,6 +667,6 @@
     </dialog>
 
     <script defer src="./demo-database-config.js?v=1"></script>
-    <script defer src="./demo-cloud.js?v=classe-cartao-1"></script>
+    <script defer src="./demo-cloud.js?v=saldo-quitacao-1"></script>
   </body>
 </html>

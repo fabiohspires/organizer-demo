@@ -905,6 +905,15 @@ function renderMonthlyTotal() {
     }
   }
 
+  const settlements = creditSection.manualSettlements();
+  for (const { paidOn, cents } of settlements ?? []) {
+    const paidMonth = paidOn.slice(0, 7);
+    if (paidMonth < month) opening -= cents;
+    if (paidMonth === month) {
+      bankOutflow += cents;
+      invoicePayments += cents;
+    }
+  }
   const label = monthFormatter.format(new Date(month + '-15T12:00:00'));
   const shares = document.getElementById('credit-shares');
   const personalTotal = document.getElementById('personal-spending-total');
@@ -915,8 +924,8 @@ function renderMonthlyTotal() {
   resetSummaryMonth.hidden = month === formatLocalDate().slice(0, 7);
   previousSummaryMonth.disabled = month === '0001-01';
   nextSummaryMonth.disabled = month === '9999-12';
-  invoiceAmount.textContent = 'Pagamentos de fatura na conta: ' + (storageLoadFailed ? '—' : formatCurrency(invoicePayments));
-  if (storageLoadFailed) {
+  invoiceAmount.textContent = 'Pagamentos de fatura na conta: ' + (storageLoadFailed || !settlements ? '—' : formatCurrency(invoicePayments));
+  if (storageLoadFailed || !settlements) {
     shares.hidden = unassigned.hidden = true;
     for (const total of [openingBalance, incomeTotal, monthlyTotal, balanceTotal, personalTotal, sharedTotal]) {
       total.textContent = '—';
@@ -1417,6 +1426,8 @@ function createCreditSection() {
   function validPaidInvoices(payments) {
     return Boolean(payments && typeof payments === "object" && !Array.isArray(payments) &&
       Object.entries(payments).every(([month, payment]) => validMonth(month) && payment &&
+        (payment.statementIds === undefined || (Array.isArray(payment.statementIds) &&
+          payment.statementIds.every((id) => typeof id === 'string'))) &&
         Number.isSafeInteger(payment.cents) && payment.cents > 0 && validDate(payment.paidOn)));
   }
 
@@ -1494,20 +1505,32 @@ function createCreditSection() {
     return invoiceDueDate(card, month) ?? month + '-' + String(closingDay(month, card.closeDay)).padStart(2, '0');
   }
 
+  function assignedPaymentIds() {
+    return new Set(cards.flatMap((card) => Object.values(card.paidInvoices ?? {})
+      .flatMap((payment) => payment.statementIds ?? [])));
+  }
+
   function matchingPayments() {
-    const payments = expenses.filter(isInvoicePayment);
+    const assigned = assignedPaymentIds();
+    const payments = expenses.filter((item) => isInvoicePayment(item) && !assigned.has(item.id));
     const candidates = new Map();
     const invoiceCounts = new Map();
     const windowMs = 10 * 24 * 60 * 60 * 1000;
     for (const payment of payments) {
       const date = Date.parse(payment.date);
       const month = payment.date.slice(0, 7);
-      const months = [-2, -1, 0, 1].map((offset) => monthAt(month, offset)).filter(Boolean);
+      const nearby = [-2, -1, 0, 1].map((offset) => monthAt(month, offset)).filter(Boolean);
       const matches = [];
       for (const card of cards) {
+        const months = new Set(nearby);
+        for (const [cycle, paid] of Object.entries(card.paidInvoices ?? {})) {
+          if (paid.paidOn === payment.date) months.add(cycle);
+        }
         for (const closingMonth of months) {
+          const marked = card.paidInvoices?.[closingMonth];
+          if (marked?.statementIds?.length) continue;
           const dueDate = invoiceAccountingDate(card, closingMonth);
-          if (Math.abs(Date.parse(dueDate) - date) > windowMs) continue;
+          if (marked?.paidOn !== payment.date && Math.abs(Date.parse(dueDate) - date) > windowMs) continue;
           if (invoiceTotal(invoiceLines(card, closingMonth)) !== payment.cents) continue;
           const key = card.id + '/' + closingMonth;
           matches.push({ key, card, closingMonth, payment });
@@ -1521,8 +1544,30 @@ function createCreditSection() {
   }
 
   function linkedInvoices() {
-    return new Map(matchingPayments().map(({ payment, card, closingMonth }) =>
+    const linked = new Map(matchingPayments().map(({ payment, card, closingMonth }) =>
       [payment.id, 'Fatura de ' + card.name + ' · ' + monthLabelFor(closingMonth)]));
+    for (const card of cards) {
+      for (const [cycle, paid] of Object.entries(card.paidInvoices ?? {})) {
+        for (const id of paid.statementIds ?? []) linked.set(id, 'Fatura de ' + card.name + ' · ' + monthLabelFor(cycle));
+      }
+    }
+    return linked;
+  }
+
+  function manualSettlements() {
+    if (loadFailed) return null;
+    const linked = new Set(matchingPayments().map(({ card, closingMonth }) => card.id + '/' + closingMonth));
+    const debits = new Map(expenses.filter(isInvoicePayment).map((item) => [item.id, item.cents]));
+    const settlements = [];
+    for (const card of cards) {
+      for (const [cycle, paid] of Object.entries(card.paidInvoices ?? {})) {
+        if (linked.has(card.id + '/' + cycle)) continue;
+        if (invoiceTotal(invoiceLines(card, cycle)) !== paid.cents) continue;
+        const imported = (paid.statementIds ?? []).reduce((sum, id) => sum + (debits.get(id) ?? 0), 0);
+        settlements.push({ paidOn: paid.paidOn, cents: Math.max(0, paid.cents - imported) });
+      }
+    }
+    return settlements;
   }
 
   function merchantKey(name, part) {
@@ -1587,6 +1632,21 @@ function createCreditSection() {
     byId('paid-date-field').hidden = Boolean(linked || payment || !total);
     dateField.max = formatLocalDate();
     dateField.value = dateField.max;
+    const options = byId('statement-payments');
+    options.replaceChildren();
+    if (!linked && !payment && total) {
+      const used = linkedInvoices();
+      for (const entry of expenses) {
+        if (!isInvoicePayment(entry) || used.has(entry.id) || entry.cents > total) continue;
+        const choice = document.createElement('input');
+        choice.type = 'checkbox';
+        choice.value = entry.id;
+        const row = document.createElement('label');
+        row.append(choice, readableDate(entry.date) + ' · ' + entry.desc + ' · ' + formatCurrency(entry.cents));
+        options.append(row);
+      }
+    }
+    byId('statement-payments-field').hidden = !options.childElementCount;
     button.textContent = payment ? 'Desmarcar pagamento' : 'Marcar como paga';
     button.hidden = Boolean(linked);
     button.disabled = Boolean(linked) || (!total && !payment);
@@ -1604,7 +1664,14 @@ function createCreditSection() {
       if (!cents) return;
       const dateField = byId('paid-date');
       if (!dateField.reportValidity()) return;
-      paidInvoices[invoiceMonth] = { cents, paidOn: dateField.value };
+      const statementIds = [...byId('statement-payments').querySelectorAll('input:checked')].map((input) => input.value);
+      const selected = expenses.filter((item) => statementIds.includes(item.id));
+      if (selected.some((item) => item.date > dateField.value) ||
+          selected.reduce((sum, item) => sum + item.cents, 0) > cents) {
+        status.textContent = 'Confira as datas e o total dos pagamentos selecionados para esta fatura.';
+        return;
+      }
+      paidInvoices[invoiceMonth] = { cents, paidOn: dateField.value, statementIds };
     }
     const updated = { ...card, paidInvoices };
     if (save(cards.map((item) => item.id === card.id ? updated : item))) {
@@ -2001,7 +2068,7 @@ function createCreditSection() {
     });
   }
 
-  return { setup, renderPage, renderDashboard, monthlyPurchases, linkedInvoices };
+  return { setup, renderPage, renderDashboard, monthlyPurchases, linkedInvoices, manualSettlements };
 }
 
 function createRecordDetails() {
