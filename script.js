@@ -871,7 +871,7 @@ function addPersonalSpending(totals, item, fromCard = false) {
     const key = item.sharedWith || item.sharedReceived ? 'shared' : 'personal';
     totals[key] += item.cents;
   } else if (item.allocation === 'shared') {
-    totals.shared += Math.ceil(item.cents / 2);
+    totals.shared += item.sharedOwnerCents ?? Math.ceil(item.cents / 2);
   } else if (item.allocation === 'self') {
     totals.personal += item.cents;
   } else if (item.allocation !== 'partner') {
@@ -1012,7 +1012,7 @@ function renderMonthlyTotal() {
   if (!shares.hidden) {
     const total = { self: 0, partner: 0 };
     for (const item of assigned) {
-      const self = item.allocation === 'shared' ? Math.ceil(item.cents / 2) :
+      const self = item.allocation === 'shared' ? (item.sharedOwnerCents ?? Math.ceil(item.cents / 2)) :
         item.allocation === 'self' ? item.cents : 0;
       total.self += self;
       total.partner += item.cents - self;
@@ -1993,9 +1993,13 @@ function createCreditSection() {
     ];
     const allocation = { self: 'Pessoal · você', partner: 'Pessoal · sua esposa', shared: 'Compartilhada · 50/50' };
     extra.push(['Divisão', allocation[purchase.allocation] ?? 'A definir']);
+    if (purchase.sharedWith) {
+      const recipient = (window.organizerDemoRecipients ?? []).find(({ id }) => id === purchase.sharedWith);
+      extra.push(['Compartilhado com', recipient?.email ?? 'Conta compartilhada']);
+    }
 
     recordDetails.open({
-      ...purchase, name, category, card: true, type: 'expense', context: card.name, extra,
+      ...purchase, name, category, card: true, canShare: true, type: 'expense', context: card.name, extra,
       save: (fields) => {
         const firstMonth = (purchase.csvKey && validDate(fields.date)) || fields.date === purchase.date ? purchase.firstMonth :
           validDate(fields.date) ? firstInvoiceMonth(fields.date, card.closeDay) : null;
@@ -2004,6 +2008,12 @@ function createCreditSection() {
           updated.csvDescription = purchase.csvDescription ?? purchase.name;
           updated.csvDate = purchase.csvDate ?? purchase.date;
           if (fields.categoryId !== purchase.categoryId) updated.categoryChosen = Date.now();
+        }
+        if (fields.sharedWith) {
+          if (fields.cents < 2) return 'Informe pelo menos R$ 0,02 para compartilhar.';
+          updated.allocation = 'shared';
+        } else {
+          delete updated.sharedWith;
         }
         if (!validPurchase(updated)) return 'Confira a data, o valor e o número de parcelas.';
         const updatedCard = { ...card, purchases: card.purchases.map((item) => item.id === purchase.id ? updated : item) };
@@ -2214,7 +2224,12 @@ function createCreditSection() {
         const purchases = lines.map(({ purchase, index, cents }) => {
           const category = categoryForMovement({ ...purchase, type: 'expense' });
           const part = purchase.csvPart ?? (purchase.installments > 1 ? (index + 1) + '/' + purchase.installments : null);
+          const previousCents = index * Math.floor(purchase.cents / purchase.installments) +
+            Math.min(index, purchase.cents % purchase.installments);
           return {
+            sharedOwnerCents: purchase.sharedWith
+              ? Math.ceil((previousCents + cents) / 2) - Math.ceil(previousCents / 2)
+              : undefined,
             id: card.id + '/' + purchase.id + '/' + closingMonth,
             type: 'expense',
             name: purchase.usesCategoryName ? category || purchase.name : purchase.name,
@@ -2307,6 +2322,12 @@ function createRecordDetails() {
   }
 
   function updateEditAmountLabel() {
+    byId('share-hint').textContent = record.card
+      ? 'A outra conta recebe metade do valor registrado, na data da compra. O valor integral permanece na fatura.'
+      : 'Informe o valor total. Ao compartilhar, o Organizer divide o valor entre as contas.';
+    const allocation = byId('allocation');
+    allocation.disabled = !!(record.card && shareSelect.value);
+    if (allocation.disabled) allocation.value = 'shared';
     byId('amount-label').textContent = record.canShare && shareSelect.value ? 'Valor total compartilhado (R$)' :
       record.csvKey ? 'Valor na fatura (R$)' : record.card ? 'Valor total da compra (R$)' : 'Valor (R$)';
   }
@@ -2320,13 +2341,13 @@ function createRecordDetails() {
     byId('date').value = record.date;
     renderShareRecipients(shareSelect, record.sharedWith);
     byId('share-field').hidden = !record.canShare || shareSelect.options.length < 2;
-    updateEditAmountLabel();
     byId('date-label').textContent = record.csvKey ? 'Data no CSV' : record.card ? 'Data da compra' : 'Dia';
     byId('installments-field').hidden = !record.card || Boolean(record.csvKey);
     installmentsInput.disabled = !record.card || Boolean(record.csvKey);
     installmentsInput.value = String(record.installments ?? 1);
     byId('allocation-field').hidden = !record.card;
     byId('allocation').value = record.allocation ?? '';
+    updateEditAmountLabel();
     show('edit');
     classSelect.focus();
   }
