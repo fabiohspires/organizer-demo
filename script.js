@@ -1161,6 +1161,8 @@ function createCreditSection() {
     const notice = byId('import-status');
     const submit = byId('import-save');
     let report = null;
+    let advances = [];
+    const advanceList = byId('import-advances');
     let selected = [];
     let version = 0;
 
@@ -1226,7 +1228,7 @@ function createCreditSection() {
           [key, columns.findIndex((name) => names.includes(name))]));
         if ([idx.date, idx.name, idx.cents].includes(-1)) continue;
         const [, ...lines] = tokenize(content, separator);
-        const result = { rows: [], credits: 0, invalid: 0 };
+        const result = { rows: [], payments: [], credits: 0, invalid: 0 };
         const occurrences = new Map();
         for (const row of lines) {
           const rawDate = row[idx.date] ?? '';
@@ -1238,14 +1240,19 @@ function createCreditSection() {
             result.invalid++;
             continue;
           }
-          if (cents <= 0 || fold(category) === 'payment' ||
-              /^(?:pagamento (?:recebido|da fatura|de fatura)|payment received|fatura paga)(?:$|\s*[-:])/.test(fold(name))) {
-            result.credits++;
-            continue;
-          }
+          const payment = fold(category) === 'payment' ||
+            /^(?:pagamento (?:recebido|da fatura|de fatura)|payment received|fatura paga)(?:$|\s*[-:])/.test(fold(name));
           const signature = JSON.stringify([date, fold(name), cents]);
           const count = (occurrences.get(signature) ?? 0) + 1;
           occurrences.set(signature, count);
+          if (payment && cents < 0) {
+            result.payments.push({ date, cents: -cents, key: JSON.stringify([signature, count]) });
+            continue;
+          }
+          if (cents <= 0 || payment) {
+            result.credits++;
+            continue;
+          }
           const part = name.match(/(?:\s|^)([1-9]\d?)\s*\/\s*([1-9]\d?)$/);
           result.rows.push({ date, name, cents, category, signature, count,
             part: part && Number(part[1]) <= Number(part[2]) && Number(part[2]) > 1 ? part[1] + '/' + part[2] : null });
@@ -1255,15 +1262,63 @@ function createCreditSection() {
       throw Error('Use o CSV da fatura com data, descrição e valor. PDF, OFX e extrato da conta não são aceitos.');
     }
 
-    function updateSelection() {
+    function selection() {
+      const card = cardInView();
       const chosen = selected.filter((entry) => entry.checkbox.checked);
-      byId('import-total').textContent = chosen.length + ' selecionadas · ' +
-        formatCurrency(chosen.reduce((sum, entry) => sum + entry.item.cents, 0));
-      submit.disabled = !chosen.length || !validMonth(month.value);
+      const existing = card.advances?.[month.value] ?? [];
+      const changed = advances.some(({ checkbox, saved }) => checkbox.checked !== saved);
+      const keys = new Set(advances.map(({ item }) => item.key));
+      const payments = existing.filter((item) => !keys.has(item.key));
+      for (const { checkbox, item } of advances) {
+        if (checkbox.checked) payments.push(item);
+      }
+      const total = invoiceTotal(invoiceLines(card, month.value)) +
+        chosen.reduce((sum, entry) => sum + entry.item.cents, 0);
+      const prepaid = payments.reduce((sum, item) => sum + item.cents, 0);
+      return { chosen, payments, changed, total, prepaid };
+    }
+
+    function updateSelection() {
+      const { chosen, changed, total, prepaid } = selection();
+      byId('import-total').textContent = chosen.length + ' compras selecionadas · Total da fatura ' +
+        formatCurrency(total) + ' · Antecipações ' + formatCurrency(prepaid) +
+        (prepaid > total ? ' · Confira as antecipações acima do total.' : ' · Restante ' + formatCurrency(total - prepaid));
+      submit.disabled = (!chosen.length && !changed) || prepaid > total || !validMonth(month.value);
+    }
+
+    function drawAdvances(card) {
+      const saved = card.advances?.[month.value] ?? [];
+      const total = selection().total;
+      const due = Date.parse(invoiceAccountingDate(card, month.value));
+      const possible = expenses.filter((entry) => isInvoicePayment(entry) &&
+        Math.abs(Date.parse(entry.date) - due) <= 10 * 86400000);
+      const matches = report.payments.filter((item) => possible.some((entry) =>
+        entry.cents === total - item.cents && entry.date >= item.date));
+      for (const item of report.payments) {
+        const checkbox = node('input', '');
+        checkbox.type = 'checkbox';
+        const prior = saved.some((entry) => entry.key === item.key);
+        const suggested = !card.advances?.[month.value] && matches.length === 1 && matches[0] === item;
+        checkbox.checked = prior || suggested;
+        const row = node('li', 'credit-import-row');
+        const label = node('label', '');
+        const detail = node('span', '');
+        detail.append(node('strong', '', 'Antecipação desta fatura'),
+          node('small', '', readableDate(item.date) + (suggested ? ' · Confira a sugestão pelo extrato' : ' · Pagamento recebido')));
+        label.append(checkbox, detail, node('strong', 'credit-purchase-value', formatCurrency(item.cents)));
+        row.append(label);
+        advanceList.append(row);
+        advances.push({ item, checkbox, saved: prior });
+        checkbox.addEventListener('change', updateSelection);
+      }
+      byId('import-payments').hidden = !advances.length;
     }
 
     function draw() {
       selected = [];
+      advances = [];
+      advanceList.replaceChildren();
+      byId('import-payments').hidden = true;
       list.replaceChildren();
       preview.hidden = !report;
       submit.disabled = true;
@@ -1304,6 +1359,7 @@ function createCreditSection() {
         selected.push({ item, key, checkbox, get category() { return activeCategories.find(entry => entry.id === picker.value); } });
         checkbox.addEventListener('change', updateSelection);
       }
+      drawAdvances(card);
       notice.textContent = [
         selected.length ? selected.length + ' lançamentos para revisar' : 'Nenhuma compra nova',
         duplicates ? duplicates + ' já importadas' : '',
@@ -1383,8 +1439,10 @@ function createCreditSection() {
           firstMonth: month.value, installments: 1, category: category?.name ?? null,
           categoryId: category?.id ?? null, usesCategoryName: false, csvKey: key, csvPart: item.part,
         }));
-      if (!additions.length) return;
+      const { payments, changed, total, prepaid } = selection();
+      if ((!additions.length && !changed) || prepaid > total) return;
       const updated = { ...card, purchases: [...card.purchases, ...additions] };
+      if (advances.length) updated.advances = { ...card.advances, [month.value]: payments };
       if (!save(cards.map((entry) => entry.id === card.id ? updated : entry))) {
         notice.textContent = 'Não foi possível salvar a importação neste navegador.';
         return;
@@ -1419,6 +1477,9 @@ function createCreditSection() {
       typeof card.lastFour === 'string' && /^(?:\d{4})?$/.test(card.lastFour) &&
       Number.isInteger(card.closeDay) && card.closeDay >= 1 && card.closeDay <= 31 &&
       (card.dueDay == null || Number.isInteger(card.dueDay) && card.dueDay >= 1 && card.dueDay <= 31) &&
+      (card.advances === undefined || (card.advances && Object.entries(card.advances).every(([cycle, entries]) =>
+        validMonth(cycle) && Array.isArray(entries) && entries.every((entry) => entry && validDate(entry.date) &&
+          typeof entry.key === 'string' && Number.isSafeInteger(entry.cents) && entry.cents > 0)))) &&
       (card.paidInvoices === undefined || validPaidInvoices(card.paidInvoices)) &&
       Array.isArray(card.purchases) && card.purchases.every(validPurchase));
   }
@@ -1505,6 +1566,10 @@ function createCreditSection() {
     return invoiceDueDate(card, month) ?? month + '-' + String(closingDay(month, card.closeDay)).padStart(2, '0');
   }
 
+  function advanceTotal(card, cycle) {
+    return (card.advances?.[cycle] ?? []).reduce((sum, entry) => sum + entry.cents, 0);
+  }
+
   function assignedPaymentIds() {
     return new Set(cards.flatMap((card) => Object.values(card.paidInvoices ?? {})
       .flatMap((payment) => payment.statementIds ?? [])));
@@ -1531,7 +1596,7 @@ function createCreditSection() {
           if (marked?.statementIds?.length) continue;
           const dueDate = invoiceAccountingDate(card, closingMonth);
           if (marked?.paidOn !== payment.date && Math.abs(Date.parse(dueDate) - date) > windowMs) continue;
-          if (invoiceTotal(invoiceLines(card, closingMonth)) !== payment.cents) continue;
+          if (invoiceTotal(invoiceLines(card, closingMonth)) - advanceTotal(card, closingMonth) !== payment.cents) continue;
           const key = card.id + '/' + closingMonth;
           matches.push({ key, card, closingMonth, payment });
           invoiceCounts.set(key, (invoiceCounts.get(key) ?? 0) + 1);
@@ -1557,13 +1622,21 @@ function createCreditSection() {
   function manualSettlements() {
     if (loadFailed) return null;
     const linked = new Set(matchingPayments().map(({ card, closingMonth }) => card.id + '/' + closingMonth));
-    const debits = new Map(expenses.filter(isInvoicePayment).map((item) => [item.id, item.cents]));
+    const debits = new Map(expenses.filter(isInvoicePayment).map((item) => [item.id, item]));
     const settlements = [];
     for (const card of cards) {
       for (const [cycle, paid] of Object.entries(card.paidInvoices ?? {})) {
         if (linked.has(card.id + '/' + cycle)) continue;
         if (invoiceTotal(invoiceLines(card, cycle)) !== paid.cents) continue;
-        const imported = (paid.statementIds ?? []).reduce((sum, id) => sum + (debits.get(id) ?? 0), 0);
+        const advances = [...(card.advances?.[cycle] ?? [])];
+        let imported = advanceTotal(card, cycle);
+        for (const id of paid.statementIds ?? []) {
+          const debit = debits.get(id);
+          if (!debit) continue;
+          const index = advances.findIndex((entry) => entry.date === debit.date && entry.cents === debit.cents);
+          if (index >= 0) advances.splice(index, 1);
+          else imported += debit.cents;
+        }
         settlements.push({ paidOn: paid.paidOn, cents: Math.max(0, paid.cents - imported) });
       }
     }
@@ -1874,6 +1947,9 @@ function createCreditSection() {
     byId('invoice-month').textContent = monthLabelFor(invoiceMonth);
     const total = invoiceTotal(lines);
     byId('invoice-total').textContent = formatCurrency(total);
+    const prepaid = advanceTotal(card, invoiceMonth);
+    byId('advance-total').textContent = prepaid ? 'Antecipações: ' + formatCurrency(prepaid) +
+      ' · Valor após antecipações: ' + formatCurrency(Math.max(0, total - prepaid)) : '';
     renderPayment(card, total);
     byId('invoice-close').textContent = 'Fechamento previsto pelo cadastro atual: ' +
       String(closingDay(invoiceMonth, card.closeDay)).padStart(2, '0') + '/' +
@@ -1909,7 +1985,7 @@ function createCreditSection() {
     if (!card?.purchases.length) return;
     if (!window.confirm('Excluir todos os gastos de “' + card.name + '” em todas as faturas? Esta ação não pode ser desfeita.')) return;
 
-    const updated = { ...card, purchases: [], paidInvoices: {} };
+    const updated = { ...card, purchases: [], paidInvoices: {}, advances: {} };
     if (!save(cards.map((item) => item.id === card.id ? updated : item))) return;
     importer.reset();
     hidePurchaseForm();
