@@ -66,7 +66,7 @@ includeInvoice.addEventListener('change', () => {
   }
   renderMonthlyTotal();
 });
-invoiceOption.append(includeInvoice, ' Incluir pagamentos de fatura em “Despesas do mês”');
+invoiceOption.append(includeInvoice, ' Incluir pagamentos antigos sem escolha de importação em “Despesas do mês”');
 invoiceSummary.append(invoiceAmount, invoiceOption);
 document.querySelector('.summary-note').after(invoiceSummary);
 
@@ -790,8 +790,12 @@ function isValidSavedExpense(expense) {
 }
 
 function isInvoicePayment(expense) {
-  return !isIncome(expense) && (expense.invoicePayment === true || Boolean(expense.bankId &&
-    /^(?:pagamento (?:de|da) fatura|pagamento de cartao)\b/.test(foldImportText(expense.desc))));
+  return !isIncome(expense) && (expense.invoicePayment ?? Boolean(expense.bankId &&
+    /^pagamento (?:d[aeo] )?(?:fatura|cartao)\b/.test(foldImportText(expense.desc))));
+}
+
+function countsInvoicePayment(expense, linkedInvoices) {
+  return !linkedInvoices.has(expense.id) && (expense.includeInSpending ?? includeInvoice.checked);
 }
 
 function foldImportText(text) {
@@ -908,6 +912,9 @@ function renderMonthlyTotal() {
   let spending = 0;
   let bankOutflow = 0;
   let invoicePayments = 0;
+  let includedPayments = 0;
+  let hasLegacyPayments = false;
+  const linkedInvoices = creditSection.linkedInvoices();
   const personalSpending = { personal: 0, shared: 0, unassigned: 0 };
   for (const expense of expenses) {
     const entryMonth = expense.date.slice(0, 7);
@@ -921,6 +928,8 @@ function renderMonthlyTotal() {
       bankOutflow += paid;
       if (isInvoicePayment(expense)) {
         invoicePayments += paid;
+        if (countsInvoicePayment(expense, linkedInvoices)) includedPayments += paid;
+        if (!linkedInvoices.has(expense.id) && expense.includeInSpending === undefined) hasLegacyPayments = true;
       } else {
         spending += expense.cents;
         addPersonalSpending(personalSpending, expense);
@@ -938,7 +947,10 @@ function renderMonthlyTotal() {
   resetSummaryMonth.hidden = month === formatLocalDate().slice(0, 7);
   previousSummaryMonth.disabled = month === '0001-01';
   nextSummaryMonth.disabled = month === '9999-12';
-  invoiceAmount.textContent = 'Pagamentos de fatura: ' + (storageLoadFailed ? '—' : formatCurrency(invoicePayments));
+  invoiceAmount.textContent = storageLoadFailed ? 'Pagamentos de fatura: —' :
+    'Pagamentos de fatura: ' + formatCurrency(invoicePayments) +
+    (includedPayments ? ' · Incluídos nas despesas: ' + formatCurrency(includedPayments) : '');
+  invoiceOption.hidden = !hasLegacyPayments;
   includeInvoice.disabled = storageLoadFailed;
   if (storageLoadFailed) {
     shares.hidden = unassigned.hidden = true;
@@ -952,7 +964,7 @@ function renderMonthlyTotal() {
   const cardSpending = creditSection.monthlyPurchases(month);
   monthlyTotal.textContent = cardSpending === null ? '—' :
     formatCurrency(spending + cardSpending.reduce((sum, item) => sum + item.cents, 0) +
-      (includeInvoice.checked ? invoicePayments : 0));
+      includedPayments);
   balanceTotal.textContent = formatCurrency(opening + income - bankOutflow);
   cardSpending?.forEach((item) => addPersonalSpending(personalSpending, item, true));
   personalTotal.textContent = cardSpending === null ? '—' : formatCurrency(personalSpending.personal);
@@ -983,19 +995,25 @@ function openExpenseDetails(expense, { restoreFocus, onChange = () => {} }) {
   const category = categoryForMovement(expense);
   const name = displayDescription(expense);
   const payment = isInvoicePayment(expense);
-  const invoice = payment ? creditSection.linkedInvoices().get(expense.id) : null;
+  const linkedInvoices = payment ? creditSection.linkedInvoices() : null;
+  const invoice = linkedInvoices?.get(expense.id);
   recordDetails.open({
     ...expense, type, name, category,
     categoryId: expense.categoryId ?? (expense.category ? legacyCategoryId(expense.category) : null),
     context: expense.sharedWith || expense.sharedReceived ? 'Gasto compartilhado' : payment ? 'Pagamento de fatura' : income ? 'Entrada' : 'Despesa',
     readOnly: expense.sharedReceived,
     canShare: !income && !payment && !expense.sharedReceived,
+    includePaymentInSpending: payment ? expense.includeInSpending ?? includeInvoice.checked : undefined,
     extra: expense.sharedWith ? [['Valor total compartilhado', formatCurrency(expense.sharedTotalCents)]] :
-      payment ? [['Fatura', invoice ?? 'Fatura sem detalhamento']] : [],
-    save: ({ name: desc, cents, date, category, categoryId, usesCategoryName, sharedWith }) => {
+      payment ? [['Fatura', invoice ?? 'Fatura sem detalhamento'],
+        ['Nas despesas do mês', countsInvoicePayment(expense, linkedInvoices) ? 'Sim' : invoice ? 'Compras já contabilizadas no cartão' : 'Não']] : [],
+    save: ({ name: desc, cents, date, category, categoryId, usesCategoryName, sharedWith, includeInSpending }) => {
       if (sharedWith && cents < 2) return 'Use pelo menos R$ 0,02 para dividir o gasto.';
       const updated = applyExpenseShare({ ...expense, desc, cents, date, category, categoryId, usesCategoryName }, sharedWith);
-      if (payment) updated.invoicePayment = true;
+      if (payment) {
+        updated.invoicePayment = true;
+        updated.includeInSpending = includeInSpending;
+      }
       if (!saveExpenses(expenses.map((item) => item.id === expense.id ? updated : item))) {
         return 'Não foi possível salvar a alteração neste navegador.';
       }
@@ -1519,8 +1537,8 @@ function createCreditSection() {
     return invoiceDueDate(card, month) ?? month + '-' + String(closingDay(month, card.closeDay)).padStart(2, '0');
   }
 
-  function matchingPayments() {
-    const payments = expenses.filter(isInvoicePayment);
+  function matchingPayments(records = expenses) {
+    const payments = records.filter(isInvoicePayment);
     const candidates = new Map();
     const invoiceCounts = new Map();
     const windowMs = 10 * 24 * 60 * 60 * 1000;
@@ -1545,8 +1563,8 @@ function createCreditSection() {
       matches.length === 1 && invoiceCounts.get(matches[0].key) === 1 ? matches : []);
   }
 
-  function linkedInvoices() {
-    return new Map(matchingPayments().map(({ payment, card, closingMonth }) =>
+  function linkedInvoices(records) {
+    return new Map(matchingPayments(records).map(({ payment, card, closingMonth }) =>
       [payment.id, 'Fatura de ' + card.name + ' · ' + monthLabelFor(closingMonth)]));
   }
 
@@ -2072,6 +2090,8 @@ function createRecordDetails() {
     installmentsInput.value = String(record.installments ?? 1);
     byId('allocation-field').hidden = !record.card;
     byId('allocation').value = record.allocation ?? '';
+    byId('include-payment-field').hidden = record.includePaymentInSpending === undefined;
+    byId('include-payment').checked = Boolean(record.includePaymentInSpending);
     show('edit');
     classSelect.focus();
   }
@@ -2111,6 +2131,7 @@ function createRecordDetails() {
     const fields = { name, category, categoryId, cents, date, installments, usesCategoryName: !typed };
     if (record.card) fields.allocation = byId('allocation').value || null;
     if (record.canShare) fields.sharedWith = shareSelect.value;
+    if (record.includePaymentInSpending !== undefined) fields.includeInSpending = byId('include-payment').checked;
     const error = record.save(fields);
     if (error) {
       notice.textContent = error;
@@ -2949,8 +2970,16 @@ function createStatementImport() {
 
   function updateTotal() {
     const picked = choices.filter(({ box }) => box.checked);
+    const payments = picked.filter(({ tx }) => tx.invoicePayment).map(({ tx }) => tx);
+    const linked = payments.length ? creditSection.linkedInvoices([...expenses, ...payments]) : new Map();
     const totals = { income: 0, expense: 0, payment: 0 };
     for (const { tx } of picked) totals[tx.invoicePayment ? 'payment' : tx.type] += tx.cents;
+    for (const { tx, box, includePayment, matchHint } of choices) {
+      const invoice = linked.get(tx.id);
+      includePayment.disabled = !box.checked || Boolean(invoice);
+      matchHint.textContent = invoice ? invoice + ' · Compras já contabilizadas no cartão.' : '';
+      if (tx.invoicePayment && includePayment.checked && !includePayment.disabled) totals.expense += tx.cents;
+    }
     byId('total').textContent = picked.length + ' selecionadas · Entradas ' + formatCurrency(totals.income) +
       ' · Despesas ' + formatCurrency(totals.expense) + ' · Pagamentos de fatura ' + formatCurrency(totals.payment);
     save.disabled = storageLoadFailed || picked.length === 0;
@@ -2973,8 +3002,8 @@ function createStatementImport() {
       }
       if (seen.has(row.bankId)) { skipped.duplicate++; continue; }
       seen.add(row.bankId);
-      const tx = { ...row, type: row.amount > 0 ? 'income' : 'expense', cents: Math.abs(row.amount) };
-      tx.invoicePayment = isInvoicePayment({ ...tx, desc: tx.name });
+      const tx = { ...row, id: Symbol(), desc: row.name, type: row.amount > 0 ? 'income' : 'expense', cents: Math.abs(row.amount) };
+      tx.invoicePayment = isInvoicePayment(tx);
       const flag = riskOfDuplicate(tx);
       if (flag) skipped.review++;
       const li = document.createElement('li');
@@ -2987,14 +3016,37 @@ function createStatementImport() {
       box.type = 'checkbox';
       box.checked = !flag;
       title.textContent = tx.name;
-      const typeLabel = tx.invoicePayment ? 'Pagamento de fatura' : tx.type === 'income' ? 'Entrada' : 'Despesa';
-      meta.textContent = readableDate(tx.date) + ' · ' + typeLabel + (flag ? ' · ' + flag : '');
       amount.className = tx.type === 'income' ? 'value value-income' : 'value';
       amount.textContent = (tx.type === 'income' ? '+ ' : '− ') + formatCurrency(tx.cents);
       info.append(title, meta);
       label.append(box, info, amount);
       const controls = document.createElement('div');
       controls.className = 'statement-category';
+      const includePayment = document.createElement('input');
+      const includeLabel = document.createElement('label');
+      const matchHint = document.createElement('small');
+      includePayment.type = 'checkbox';
+      includeLabel.append(includePayment, 'Incluir este pagamento em “Despesas do mês”');
+      const updatePayment = () => {
+        const typeLabel = tx.invoicePayment ? 'Pagamento de fatura' : tx.type === 'income' ? 'Entrada' : 'Despesa';
+        meta.textContent = readableDate(tx.date) + ' · ' + typeLabel + (flag ? ' · ' + flag : '');
+        includeLabel.hidden = !tx.invoicePayment;
+      };
+      updatePayment();
+      if (tx.type === 'expense') {
+        const paymentLabel = document.createElement('label');
+        const paymentBox = document.createElement('input');
+        paymentBox.type = 'checkbox';
+        paymentBox.checked = tx.invoicePayment;
+        paymentLabel.append(paymentBox, 'É pagamento de fatura');
+        paymentBox.addEventListener('change', () => {
+          tx.invoicePayment = paymentBox.checked;
+          updatePayment();
+          updateTotal();
+        });
+        includePayment.addEventListener('change', updateTotal);
+        controls.append(paymentLabel, includeLabel, matchHint);
+      }
       const key = flag ? '' : ruleKey(tx);
       const active = categoriesFor(tx.type);
       const savedId = rules.get(key);
@@ -3016,7 +3068,7 @@ function createStatementImport() {
       controls.append(category.element, hint, rememberLabel);
       li.append(label, controls);
       list.append(li);
-      choices.push({ tx, box, category, remember, key });
+      choices.push({ tx, box, category, remember, key, includePayment, matchHint });
     }
     choices.sort((left, right) => Number(Boolean(left.category.value)) - Number(Boolean(right.category.value)));
     for (const { box, category } of choices) {
@@ -3091,7 +3143,7 @@ function createStatementImport() {
     const existing = new Set(latest.map((item) => item.bankId).filter(Boolean));
     const selected = choices.filter(({ box, tx }) => box.checked && !existing.has(tx.bankId));
     const learned = new Map();
-    const added = selected.map(({ tx, category, remember, key }) => {
+    const added = selected.map(({ tx, category, remember, key, includePayment }) => {
       const chosen = categoriesFor(tx.type).find((item) => item.id === category.value);
       if (chosen && remember.checked && key) {
         learned.set(key, !learned.has(key) || learned.get(key) === chosen.id ? chosen.id : null);
@@ -3100,7 +3152,8 @@ function createStatementImport() {
         id: createId(), bankId: tx.bankId, type: tx.type, date: tx.date, cents: tx.cents,
         desc: tx.name.slice(0, 240), category: chosen?.name ?? null,
         categoryId: chosen?.id ?? null, usesCategoryName: false,
-        ...(tx.invoicePayment ? { invoicePayment: true } : {}),
+        ...(tx.type === 'expense' ? { invoicePayment: tx.invoicePayment } : {}),
+        ...(tx.invoicePayment ? { includeInSpending: includePayment.checked } : {}),
       };
     });
     if (!added.length) {
@@ -3132,7 +3185,9 @@ function createStatementImport() {
     render();
     close();
     const income = added.filter(isIncome).reduce((sum, item) => sum + item.cents, 0);
-    const expense = added.filter((item) => !isIncome(item) && !isInvoicePayment(item)).reduce((sum, item) => sum + item.cents, 0);
+    const linked = creditSection.linkedInvoices();
+    const expense = added.filter((item) => !isIncome(item) &&
+      (!isInvoicePayment(item) || countsInvoicePayment(item, linked))).reduce((sum, item) => sum + item.cents, 0);
     const payments = added.filter(isInvoicePayment).reduce((sum, item) => sum + item.cents, 0);
     statusMessage.textContent = 'Extrato importado: ' + added.length + ' movimentações. Entradas importadas: ' +
       formatCurrency(income) + '. Despesas importadas: ' + formatCurrency(expense) +

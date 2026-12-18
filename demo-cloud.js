@@ -2,7 +2,7 @@
 
 function startDemo(onLoad) {
   const script = document.createElement('script');
-  script.src = './script.js?v=pagamentos-fatura-1';
+  script.src = './script.js?v=extrato-incluir-fatura-1';
   script.addEventListener('load', onLoad, { once: true });
   document.body.append(script);
 }
