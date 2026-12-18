@@ -2404,6 +2404,14 @@ function createStatisticsSection() {
       b[1].cents - a[1].cents || categoryCollator.compare(a[1].label, b[1].label));
   }
 
+  function statisticsPath(record, byId, catalog) {
+    if (record.cardName) return [{ id: 'source:credit', name: 'Cartão de crédito' }];
+    const category = byId.get(record.categoryId);
+    if (category) return categoryLineage(category, catalog);
+    const name = record.category || 'Sem classificação';
+    return [{ id: 'label:' + name, name }];
+  }
+
   function calculate(records) {
     const days = new Map();
     const categories = new Map();
@@ -2415,10 +2423,7 @@ function createStatisticsSection() {
       total += record.cents;
       addToGroup(days, record.date, record);
 
-      const category = byId.get(record.categoryId);
-      const path = category ? categoryLineage(category, catalog) : [
-        { id: 'label:' + (record.category || 'Sem classificação'), name: record.category || 'Sem classificação' },
-      ];
+      const path = statisticsPath(record, byId, catalog);
       let level = categories;
       for (const [index, item] of path.entries()) {
         if (!level.has(item.id)) {
@@ -2945,6 +2950,14 @@ function createStatementImport() {
     });
   }
 
+  function isCardDebit(tx) {
+    if (tx.type !== 'expense') return false;
+    const description = fold(tx.name);
+    return tx.invoicePayment || /\bcartao (?:de )?credito\b/.test(description) ||
+      /^(?:pgto|pgt|pag)\.? (?:d[aeo] )?(?:fatura|cartao)\b/.test(description) ||
+      /^(?:antecipacao|adiantamento) (?:d[aeo] )?fatura\b/.test(description);
+  }
+
   function riskOfDuplicate(tx) {
     const bankText = fold(tx.name);
     if (/^(?:aplicacao (?:rdb|em rdb)|resgate (?:rdb|de rdb))\b/.test(bankText)) {
@@ -2982,7 +2995,7 @@ function createStatementImport() {
       seen.add(row.bankId);
       const tx = { ...row, desc: row.name, type: row.amount > 0 ? 'income' : 'expense', cents: Math.abs(row.amount) };
       tx.invoicePayment = isInvoicePayment(tx);
-      const flag = riskOfDuplicate(tx);
+      const flag = isCardDebit(tx) ? 'Cartão de crédito · desmarcado por padrão.' : riskOfDuplicate(tx);
       if (flag) skipped.review++;
       const li = document.createElement('li');
       const label = document.createElement('label');
@@ -3000,24 +3013,8 @@ function createStatementImport() {
       label.append(box, info, amount);
       const controls = document.createElement('div');
       controls.className = 'statement-category';
-      const updatePayment = () => {
-        const typeLabel = tx.invoicePayment ? 'Pagamento de fatura' : tx.type === 'income' ? 'Entrada' : 'Despesa';
-        meta.textContent = readableDate(tx.date) + ' · ' + typeLabel + (flag ? ' · ' + flag : '');
-      };
-      updatePayment();
-      if (tx.type === 'expense') {
-        const paymentLabel = document.createElement('label');
-        const paymentBox = document.createElement('input');
-        paymentBox.type = 'checkbox';
-        paymentBox.checked = tx.invoicePayment;
-        paymentLabel.append(paymentBox, 'É pagamento de fatura');
-        paymentBox.addEventListener('change', () => {
-          tx.invoicePayment = paymentBox.checked;
-          updatePayment();
-          updateTotal();
-        });
-        controls.append(paymentLabel);
-      }
+      const typeLabel = tx.invoicePayment ? 'Pagamento de fatura' : tx.type === 'income' ? 'Entrada' : 'Despesa';
+      meta.textContent = readableDate(tx.date) + ' · ' + typeLabel + (flag ? ' · ' + flag : '');
       const key = flag ? '' : ruleKey(tx);
       const active = categoriesFor(tx.type);
       const savedId = rules.get(key);
