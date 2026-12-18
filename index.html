@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Organizer · Controle de gastos</title>
     <script src="./theme.js?v=visual-bancario-1"></script>
-    <link rel="stylesheet" href="./style.css?v=extrato-incluir-fatura-1">
+    <link rel="stylesheet" href="./style.css?v=cartao-fatura-paga-1">
   </head>
   <body>
     <section class="demo-cloud-panel" id="demo-cloud-panel" aria-label="Banco de testes" hidden>
@@ -104,7 +104,8 @@
             <div><span>Seus gastos pessoais</span><strong id="personal-spending-total">R$ 0,00</strong></div>
             <div><span>Sua parte nos compartilhados</span><strong id="shared-spending-total">R$ 0,00</strong></div>
           </div>
-          <p class="hint summary-note">O saldo acompanha o extrato da conta. As despesas incluem as compras do cartão no mês de vencimento da fatura.</p>
+          <p class="hint summary-note">As compras do cartão entram nas despesas no mês em que a fatura é quitada.</p>
+          <p class="hint summary-note" id="summary-invoice-payments"></p>
           <p class="hint summary-note" id="credit-shares" hidden></p>
           <p class="hint summary-note" id="unassigned-spending-note" hidden></p>
         </section>
@@ -179,8 +180,7 @@
             </div>
             <p class="notice" id="statement-status" role="status"></p>
             <div id="statement-preview" hidden>
-              <p class="hint">Revise as movimentações antes de importar. Você pode identificar pagamentos de fatura e escolher quais entram em Despesas do mês. Todos os pagamentos selecionados reduzem o saldo da conta.</p>
-              <p class="hint">Se as compras já estiverem no cartão, deixe a inclusão do pagamento desmarcada. O Organizer ignora essa opção quando vincula o pagamento à fatura.</p>
+              <p class="hint">Identifique pagamentos de fatura, inclusive adiantamentos, para registrar a saída no saldo da conta. Registre as compras na aba Cartão.</p>
               <ul id="statement-list" class="statement-list" aria-label="Movimentações encontradas"></ul>
               <p id="statement-total" role="status"></p>
             </div>
@@ -418,8 +418,12 @@
             <p class="hint" id="credit-invoice-due"></p>
             <div class="credit-payment">
               <p id="credit-invoice-payment" aria-live="polite"></p>
+              <div id="credit-paid-date-field" hidden>
+                <label for="credit-paid-date">Data da quitação</label>
+                <input id="credit-paid-date" type="date" min="0001-01-01" required>
+              </div>
               <button type="button" id="credit-toggle-paid" class="secondary-button">Marcar como paga</button>
-              <p class="hint">Só registra no Organizer. Não paga o banco nem duplica a despesa.</p>
+              <p class="hint">A quitação inclui as compras nas despesas do mês. O extrato registra a saída da conta.</p>
             </div>
             <button type="button" class="credit-current" id="credit-current">Ver fatura atual</button>
           </section>
@@ -482,7 +486,7 @@
             <p class="hint" id="credit-purchases-empty">Nenhum gasto nesta fatura.</p>
             <ul id="credit-purchases-list"></ul>
           </section>
-          <p class="hint credit-footnote">Compras feitas até o dia do fechamento entram naquela fatura. Depois do fechamento, entram na próxima. As faturas não alteram o saldo da tela inicial.</p>
+          <p class="hint credit-footnote">Compras feitas depois do fechamento entram na próxima fatura. Marque como paga quando quitar o total. Importe os pagamentos, inclusive parciais, pelo extrato para atualizar o saldo da conta.</p>
         </div>
       </section>
 
@@ -628,10 +632,6 @@
             <input id="record-date" type="date" min="0001-01-01" max="9999-12-31" required>
           </div>
         </div>
-        <div id="record-include-payment-field" hidden>
-          <label><input id="record-include-payment" type="checkbox"> Incluir este pagamento em “Despesas do mês”</label>
-          <p class="hint">Se o pagamento for vinculado a uma fatura do cartão, o resumo soma as compras dessa fatura.</p>
-        </div>
         <div id="record-installments-field" hidden>
           <label for="record-installments">Número de parcelas</label>
           <input id="record-installments" type="number" min="1" max="60" step="1" value="1" required disabled>
@@ -661,6 +661,6 @@
     </dialog>
 
     <script defer src="./demo-database-config.js?v=1"></script>
-    <script defer src="./demo-cloud.js?v=extrato-incluir-fatura-1"></script>
+    <script defer src="./demo-cloud.js?v=cartao-fatura-paga-1"></script>
   </body>
 </html>
