@@ -733,6 +733,31 @@ body.demo-sign-in {
   background: var(--background);
 }
 
+.login-password-control {
+  display: flex;
+  align-items: stretch;
+  gap: 0.5rem;
+}
+
+.login-password-control input {
+  min-width: 0;
+}
+
+.login-form .login-secondary {
+  min-height: 2.75rem;
+  padding: 0.4rem 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--accent);
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+
+.login-password-control .login-secondary {
+  flex-shrink: 0;
+}
+
 .login-form .login-submit {
   min-height: 3rem;
   margin-top: 0.25rem;
