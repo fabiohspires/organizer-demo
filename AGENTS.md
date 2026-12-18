@@ -24,6 +24,7 @@ Trabalhe com HTML, CSS e JavaScript separados. Reutilize os seletores em etapas,
 ## Conta, perfil e salvamento
 
 - Exija login nas contas provisionadas. O Supabase associa cada sessão a seu usuário e valida o acesso a seus dados no servidor. A interface exibe o nome da conta. **Meu perfil** permite editar o nome, solicitar a troca de e-mail com confirmação do provedor e alterar a senha após validar a atual. **Sair** fica no menu.
+- Preencha o login com o e-mail do último acesso bem-sucedido no navegador. A senha começa oculta e pode ser mostrada sob demanda. **Esqueci minha senha** usa o e-mail informado para pedir um link ao Supabase. A lista de URLs de redirecionamento do Supabase deve permitir a página do Organizer para que o link abra o formulário de nova senha.
 - O salvamento no banco é automático para alterações nos dados financeiros. Use a fila de gravação, preserve as alterações pendentes quando a conexão falhar e tente novamente. Avise antes de abandonar uma tela com alterações pendentes. Ao sair, tente concluir o salvamento.
 - Use a revisão do snapshot para impedir que uma aba sobrescreva outra. Em conflito, sinalize a divergência. Uma tentativa repetida cujo conteúdo já foi salvo pode adotar a revisão confirmada.
 - Os snapshots da demo expiram 30 dias após o último salvamento. Preserve as chaves e identificadores dos registros existentes em migrações. Valide a recarga de dados antigos e proteja o conteúdo original quando houver erro de leitura.
