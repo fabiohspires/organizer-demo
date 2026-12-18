@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Organizer · Controle de gastos</title>
     <script src="./theme.js?v=visual-bancario-1"></script>
-    <link rel="stylesheet" href="./style.css?v=login-icone-senha-1">
+    <link rel="stylesheet" href="./style.css?v=extrato-incluir-fatura-1">
   </head>
   <body>
     <section class="demo-cloud-panel" id="demo-cloud-panel" aria-label="Banco de testes" hidden>
@@ -179,7 +179,8 @@
             </div>
             <p class="notice" id="statement-status" role="status"></p>
             <div id="statement-preview" hidden>
-              <p class="hint">Revise as classificações e confira as movimentações antes de importar. Pagamentos de fatura reconhecidos entram como saídas da conta.</p>
+              <p class="hint">Revise as movimentações antes de importar. Você pode identificar pagamentos de fatura e escolher quais entram em Despesas do mês. Todos os pagamentos selecionados reduzem o saldo da conta.</p>
+              <p class="hint">Se as compras já estiverem no cartão, deixe a inclusão do pagamento desmarcada. O Organizer ignora essa opção quando vincula o pagamento à fatura.</p>
               <ul id="statement-list" class="statement-list" aria-label="Movimentações encontradas"></ul>
               <p id="statement-total" role="status"></p>
             </div>
@@ -627,6 +628,10 @@
             <input id="record-date" type="date" min="0001-01-01" max="9999-12-31" required>
           </div>
         </div>
+        <div id="record-include-payment-field" hidden>
+          <label><input id="record-include-payment" type="checkbox"> Incluir este pagamento em “Despesas do mês”</label>
+          <p class="hint">Se o pagamento for vinculado a uma fatura do cartão, o resumo soma as compras dessa fatura.</p>
+        </div>
         <div id="record-installments-field" hidden>
           <label for="record-installments">Número de parcelas</label>
           <input id="record-installments" type="number" min="1" max="60" step="1" value="1" required disabled>
@@ -656,6 +661,6 @@
     </dialog>
 
     <script defer src="./demo-database-config.js?v=1"></script>
-    <script defer src="./demo-cloud.js?v=login-icone-senha-1"></script>
+    <script defer src="./demo-cloud.js?v=extrato-incluir-fatura-1"></script>
   </body>
 </html>
