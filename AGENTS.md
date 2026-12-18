@@ -54,7 +54,7 @@ Trabalhe com HTML, CSS e JavaScript separados. Reutilize os seletores em etapas,
 
 ## Extrato, cartões e totais
 
-- Na importação da fatura, separe pagamentos recebidos das compras. Permita confirmar antecipações da fatura selecionada e revisar a escolha ao reimportar o CSV. Abata as antecipações do valor a quitar, preserve o valor das compras nas estatísticas e contabilize a saída original pelo extrato da conta.
+- Na importação da fatura, separe pagamentos recebidos das compras. Permita confirmar antecipações da fatura selecionada e revisar a escolha ao reimportar o CSV. Abata as antecipações do valor a quitar, preserve o valor das compras nas estatísticas e registre cada antecipação como despesa da conta na data do pagamento. Reaproveite a saída do extrato com a mesma data e valor. Ao quitar a fatura, desconte o abatimento no total do cartão.
 
 - Na prévia do extrato, deixe desmarcados os débitos reconhecidos como cartão de crédito, inclusive pagamentos de fatura. A seleção da linha controla a importação. Em Estatísticas, agrupe as compras de todos os cartões na classe **Cartão de crédito**, preservando a classificação individual de cada compra.
 

@@ -533,14 +533,14 @@ function exportSelectedMonth() {
   }
 
   const rows = [];
-  for (const expense of expenses) {
+  for (const expense of creditSection.accountMovements()) {
     if (expense.date.slice(0, 7) !== month) continue;
     const type = isIncome(expense) ? 'Entrada' : isInvoicePayment(expense) ? 'Pagamento de fatura' : 'Despesa';
     rows.push([expense.date, expense.date, 'Conta', type, displayDescription(expense),
       categoryForMovement(expense), expense.cents, expense.sharedWith || expense.sharedReceived ? 'Sim' : '']);
   }
   for (const purchase of purchases) {
-    rows.push([purchase.date, purchase.purchaseDate, purchase.cardName, 'Compra no cartão',
+    rows.push([purchase.date, purchase.purchaseDate ?? purchase.date, purchase.cardName, purchase.advanceOffset ? 'Abatimento' : 'Compra no cartão',
       purchase.name, purchase.category, purchase.cents, purchase.allocation === 'shared' ? 'Sim' : '']);
   }
   rows.sort((a, b) => b[0].localeCompare(a[0]));
@@ -886,7 +886,7 @@ function renderMonthlyTotal() {
   let bankOutflow = 0;
   let invoicePayments = 0;
   const personalSpending = { personal: 0, shared: 0, unassigned: 0 };
-  for (const expense of expenses) {
+  for (const expense of creditSection.accountMovements()) {
     const entryMonth = expense.date.slice(0, 7);
     if (entryMonth > month) continue;
     const paid = expense.sharedReceived ? 0 : (expense.sharedTotalCents ?? expense.cents);
@@ -900,7 +900,8 @@ function renderMonthlyTotal() {
         invoicePayments += paid;
       } else {
         spending += expense.cents;
-        addPersonalSpending(personalSpending, expense);
+        // A divisão pessoal vem das compras originais da fatura.
+        if (!expense.advanceCard) addPersonalSpending(personalSpending, expense);
       }
     }
   }
@@ -938,7 +939,9 @@ function renderMonthlyTotal() {
   monthlyTotal.textContent = cardSpending === null ? '—' :
     formatCurrency(spending + cardSpending.reduce((sum, item) => sum + item.cents, 0));
   balanceTotal.textContent = formatCurrency(opening + income - bankOutflow);
-  cardSpending?.forEach((item) => addPersonalSpending(personalSpending, item, true));
+  for (const item of cardSpending ?? []) {
+    if (!item.advanceOffset) addPersonalSpending(personalSpending, item, true);
+  }
   personalTotal.textContent = cardSpending === null ? '—' : formatCurrency(personalSpending.personal);
   sharedTotal.textContent = cardSpending === null ? '—' : formatCurrency(personalSpending.shared);
   unassigned.hidden = !personalSpending.unassigned;
@@ -955,7 +958,7 @@ function renderMonthlyTotal() {
       total.self += self;
       total.partner += item.cents - self;
     }
-    const pending = cardSpending.length - assigned.length;
+    const pending = cardSpending.filter((item) => !item.advanceOffset && !item.allocation).length;
     shares.textContent = 'Compras do cartão com divisão definida · Você ' + formatCurrency(total.self) +
       ' · Sua esposa ' + formatCurrency(total.partner) + (pending ? ' · ' + pending + ' sem divisão definida' : '');
   }
@@ -972,9 +975,9 @@ function openExpenseDetails(expense, { restoreFocus, onChange = () => {} }) {
     ...expense, type, name, category,
     categoryId: expense.categoryId ?? (expense.category ? legacyCategoryId(expense.category) : null),
     context: expense.sharedWith || expense.sharedReceived ? 'Gasto compartilhado' : payment ? 'Pagamento de fatura' : income ? 'Entrada' : 'Despesa',
-    readOnly: expense.sharedReceived,
+    readOnly: expense.sharedReceived || Boolean(expense.advanceCard),
     canShare: !income && !payment && !expense.sharedReceived,
-    extra: expense.sharedWith ? [['Valor total compartilhado', formatCurrency(expense.sharedTotalCents)]] :
+    extra: expense.advanceCard ? [['Cartão', expense.advanceCard], ['Fatura', expense.advanceMonth]] : expense.sharedWith ? [['Valor total compartilhado', formatCurrency(expense.sharedTotalCents)]] :
       payment ? [['Fatura', invoice ?? 'Sem vínculo automático · saída da conta']] : [],
     save: ({ name: desc, cents, date, category, categoryId, usesCategoryName, sharedWith }) => {
       if (sharedWith && cents < 2) return 'Use pelo menos R$ 0,02 para dividir o gasto.';
@@ -1025,7 +1028,7 @@ function createExpenseRow(expense, linkedInvoices) {
     .filter(Boolean).join(' · ');
   details.append(description, date);
   amount.className = income ? 'value value-income' : 'value';
-  amount.textContent = (income ? '+ ' : '− ') + formatCurrency(expense.cents);
+  amount.textContent = (income || expense.advanceOffset ? '+ ' : '− ') + formatCurrency(Math.abs(expense.cents));
 
   line.addEventListener('click', () => {
     const options = { restoreFocus: () => focusRecord(expenseList, expense.id, movementFilter) };
@@ -1041,7 +1044,7 @@ function createExpenseRow(expense, linkedInvoices) {
 function renderExpenseList() {
   const filter = movementFilter.value || 'all';
   const month = currentSummaryMonth();
-  const account = expenses.filter((expense) => expense.date.slice(0, 7) === month);
+  const account = creditSection.accountMovements().filter((expense) => expense.date.slice(0, 7) === month);
   const card = creditSection.monthlyPurchases(month) ?? [];
   const visibleExpenses = account.concat(card)
     .filter((expense) => filter === 'all' || filter ===
@@ -1570,6 +1573,33 @@ function createCreditSection() {
     return (card.advances?.[cycle] ?? []).reduce((sum, entry) => sum + entry.cents, 0);
   }
 
+  // Derivar da fatura mantém a despesa sincronizada ao reimportar ou desfazer a seleção.
+  function advanceEntries() {
+    const available = expenses.filter(isInvoicePayment);
+    const entries = [];
+    for (const card of cards) {
+      for (const [cycle, advances] of Object.entries(card.advances ?? {})) {
+        for (const advance of advances) {
+          const index = available.findIndex((item) => item.date === advance.date && item.cents === advance.cents);
+          const debit = index >= 0 ? available.splice(index, 1)[0] : null;
+          entries.push({
+            id: debit?.id ?? JSON.stringify(['advance', card.id, cycle, advance.key]),
+            type: 'expense', date: advance.date, cents: advance.cents,
+            desc: 'Antecipação', category: 'Antecipação', invoicePayment: false,
+            advanceCard: card.name, advanceMonth: monthLabelFor(cycle),
+          });
+        }
+      }
+    }
+    return entries;
+  }
+
+  function accountMovements() {
+    const advances = advanceEntries();
+    const replaced = new Set(advances.map((entry) => entry.id));
+    return expenses.filter((item) => !replaced.has(item.id)).concat(advances);
+  }
+
   function assignedPaymentIds() {
     return new Set(cards.flatMap((card) => Object.values(card.paidInvoices ?? {})
       .flatMap((payment) => payment.statementIds ?? [])));
@@ -1577,6 +1607,7 @@ function createCreditSection() {
 
   function matchingPayments() {
     const assigned = assignedPaymentIds();
+    for (const entry of advanceEntries()) assigned.add(entry.id);
     const payments = expenses.filter((item) => isInvoicePayment(item) && !assigned.has(item.id));
     const candidates = new Map();
     const invoiceCounts = new Map();
@@ -1709,6 +1740,7 @@ function createCreditSection() {
     options.replaceChildren();
     if (!linked && !payment && total) {
       const used = linkedInvoices();
+      for (const entry of advanceEntries()) used.set(entry.id, entry.advanceCard);
       for (const entry of expenses) {
         if (!isInvoicePayment(entry) || used.has(entry.id) || entry.cents > total) continue;
         const choice = document.createElement('input');
@@ -2120,7 +2152,7 @@ function createCreditSection() {
         if (date?.slice(0, 7) !== month) return [];
         const lines = invoiceLines(card, closingMonth);
         if (!linked.has(closingMonth) && marked.cents !== invoiceTotal(lines)) return [];
-        return lines.map(({ purchase, index, cents }) => {
+        const purchases = lines.map(({ purchase, index, cents }) => {
           const category = categoryForMovement({ ...purchase, type: 'expense' });
           const part = purchase.csvPart ?? (purchase.installments > 1 ? (index + 1) + '/' + purchase.installments : null);
           return {
@@ -2140,11 +2172,25 @@ function createCreditSection() {
             }),
           };
         });
+        const prepaid = Math.min(advanceTotal(card, closingMonth), invoiceTotal(lines));
+        if (prepaid) {
+          purchases.push({
+            id: card.id + '/advance-offset/' + closingMonth, type: 'expense',
+            name: 'Abatimento de antecipação', date, cents: -prepaid,
+            category: 'Antecipação', cardName: card.name, advanceOffset: true,
+            open: ({ restoreFocus }) => recordDetails.open({
+              name: 'Abatimento de antecipação', context: card.name, date, cents: -prepaid,
+              category: 'Antecipação', readOnly: true, restoreFocus,
+              extra: [['Fatura', monthLabelFor(closingMonth)]],
+            }),
+          });
+        }
+        return purchases;
       });
     });
   }
 
-  return { setup, renderPage, renderDashboard, monthlyPurchases, linkedInvoices, manualSettlements };
+  return { setup, renderPage, renderDashboard, monthlyPurchases, linkedInvoices, manualSettlements, accountMovements };
 }
 
 function createRecordDetails() {
@@ -2523,7 +2569,7 @@ function createStatisticsSection() {
     const credit = kind === 'account' ? [] : creditSection.monthlyPurchases(month);
     if (kind === 'credit' || credit === null) return credit;
     if (storageLoadFailed) return null;
-    const account = expenses.filter((expense) => !isIncome(expense) && !isInvoicePayment(expense)).map((expense) => ({
+    const account = creditSection.accountMovements().filter((expense) => !isIncome(expense) && !isInvoicePayment(expense)).map((expense) => ({
       id: expense.id,
       name: displayDescription(expense),
       date: expense.date,
@@ -2634,7 +2680,7 @@ function createStatisticsSection() {
       const recordsList = element('ul', 'insights-group-list');
       arrow.setAttribute('aria-hidden', 'true');
       track.setAttribute('aria-hidden', 'true');
-      bar.style.setProperty('--insights-width', (100 * cents / max) + '%');
+      bar.style.setProperty('--insights-width', (max ? 100 * cents / max : 0) + '%');
       track.append(bar);
       summary.append(title, amount, arrow, track);
       panel.append(summary, recordsList);
