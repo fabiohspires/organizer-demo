@@ -1,0 +1,7 @@
+{
+  "name": "organizer-tests",
+  "private": true,
+  "dependencies": {
+    "@electric-sql/pglite": "0.6.3"
+  }
+}

@@ -10,6 +10,12 @@
   <body>
     <section class="demo-cloud-panel" id="demo-cloud-panel" aria-label="Banco de testes" hidden>
       <p id="demo-cloud-status" role="status"></p>
+      <p id="storage-warning" role="alert"></p>
+      <div id="save-recovery" hidden>
+        <p>Baixe os dados desta aba antes de recarregar. A cópia inclui alterações pendentes e não restaura a conta automaticamente.</p>
+        <button id="download-pending" type="button">Baixar alterações pendentes</button>
+        <button id="reload-account" type="button">Recarregar conta</button>
+      </div>
       <form id="demo-login-form" class="login-form" aria-labelledby="demo-login-title" hidden>
         <header class="login-heading">
           <span class="login-mark" aria-hidden="true">
@@ -202,7 +208,7 @@
         </div>
         <section class="panel" id="statement-panel" aria-labelledby="statement-title" hidden>
           <h2 id="statement-title">Importar extrato da conta</h2>
-          <p class="hint">Escolha um CSV ou OFX do extrato da conta, não da fatura do cartão. Nada é enviado a um servidor.</p>
+          <p class="hint">Escolha um CSV ou OFX do extrato da conta, não da fatura do cartão. O arquivo é lido neste dispositivo. Os lançamentos selecionados serão salvos na sua conta de teste.</p>
           <form id="statement-form">
             <label for="statement-file">Arquivo do extrato</label>
             <input id="statement-file" type="file" accept=".csv,.ofx,text/csv,application/x-ofx">
@@ -268,7 +274,7 @@
           <ul id="items"></ul>
         </section>
 
-        <p class="hint footer-hint">Os dados ficam neste navegador. Não há sincronização nem backup.</p>
+        <p class="hint footer-hint">Os registros fictícios são salvos na sua conta de teste.</p>
       </div>
 
       <section class="panel utility-panel" id="settlement-panel" aria-labelledby="settlement-title" hidden>
@@ -500,7 +506,7 @@
 
           <form class="credit-purchase" id="credit-import-form" hidden>
             <h2>Importar fatura CSV</h2>
-            <p class="hint">Use o CSV da fatura do cartão, não o extrato da conta. Escolha o mês de fechamento e confira a prévia. O arquivo fica neste navegador.</p>
+            <p class="hint">Use o CSV da fatura do cartão, não o extrato da conta. Escolha o mês de fechamento e confira a prévia. A leitura é local. Os itens selecionados serão salvos na sua conta de teste.</p>
             <div class="grid">
               <div><label for="credit-import-month">Mês da fatura no Organizer</label><input id="credit-import-month" type="month" placeholder="AAAA-MM" required></div>
               <div><label for="credit-import-file">Arquivo CSV da fatura</label><input id="credit-import-file" type="file" accept=".csv,text/csv"></div>
@@ -581,7 +587,7 @@
         </div>
         <section class="insights-report budget-panel" aria-labelledby="budget-title">
           <h2 id="budget-title">Limites por classificação</h2>
-          <p class="hint">Para o mês acima, somamos despesas registradas, compras manuais pelo valor total e importadas pelo valor e data no CSV. Não registre a mesma compra duas vezes.</p>
+          <p class="hint">Cada limite inclui as classificações abaixo dele. As compras do cartão contam no mês da quitação da fatura.</p>
           <form id="budget-form">
             <div class="grid">
               <div><label for="budget-category">Classificação</label><select id="budget-category" required><option value="">Selecione uma classificação</option></select></div>
@@ -702,6 +708,10 @@
     </dialog>
 
     <script defer src="./demo-database-config.js?v=1"></script>
-    <script defer src="./demo-cloud.js?v=perfil-avatar-1"></script>
+    <script defer src="./csv.js?v=conciliacao-1"></script>
+    <script defer src="./credit.js?v=conciliacao-1"></script>
+    <script defer src="./reports.js?v=conciliacao-1"></script>
+    <script defer src="./statement.js?v=conciliacao-1"></script>
+    <script defer src="./demo-cloud.js?v=conciliacao-1"></script>
   </body>
 </html>

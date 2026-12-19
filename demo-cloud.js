@@ -2,8 +2,11 @@
 
 function startDemo(onLoad) {
   const script = document.createElement('script');
-  script.src = './script.js?v=compartilhar-cartao-1';
+  script.src = './script.js?v=conciliacao-1';
   script.addEventListener('load', onLoad, { once: true });
+  script.addEventListener('error', () => {
+    document.getElementById('demo-cloud-status').textContent = 'Falha ao abrir o Organizer. Recarregue a página.';
+  }, { once: true });
   document.body.append(script);
 }
 
@@ -62,7 +65,11 @@ async function startCloudDemo() {
       body: JSON.stringify(body),
       cache: 'no-store',
     });
-    if (!response.ok) throw new Error('A solicitação da demo falhou.');
+    if (!response.ok) {
+      const error = new Error('A solicitação da demo falhou.');
+      error.status = response.status;
+      throw error;
+    }
     return response.json();
   }
 
@@ -320,6 +327,12 @@ async function startCloudDemo() {
         while (savedGeneration !== generation) {
           if (!await flushSave()) return;
         }
+        app.inert = true;
+        try {
+          await fetch(endpoints.url + '/auth/v1/logout?scope=local', {
+            method: 'POST', headers: await authorizedHeaders(), signal: AbortSignal.timeout(5000),
+          });
+        } catch { /* Encerre a sessão local mesmo se o provedor estiver fora do ar. */ }
         sessionStorage.removeItem(accountKey);
         location.reload();
       } finally {
@@ -345,14 +358,61 @@ async function startCloudDemo() {
     return;
   }
 
+  const recovery = document.getElementById('save-recovery');
+  function snapshotData() {
+    return Object.fromEntries(storageKeys.filter(key => data.has(key)).map(key => [key, data.get(key)]));
+  }
+
+  function stopSaving(message) {
+    conflict = true;
+    status.textContent = message;
+    recovery.hidden = false;
+    document.querySelector('#record-dialog').close();
+    app.inert = true;
+    document.getElementById('download-pending').focus();
+  }
+
+  document.getElementById('download-pending').addEventListener('click', () => {
+    const copy = { format: 'organizer-pending', version: 1, baseRevision: revision,
+      exportedAt: new Date().toISOString(), data: snapshotData() };
+    downloadOrganizerFile('organizer-pendencias-' + formatLocalDate() + '.json',
+      JSON.stringify(copy, null, 2), 'application/json');
+  });
+  document.getElementById('reload-account').addEventListener('click', () => {
+    if (!confirm('Recarregar a conta e descartar as alterações não salvas desta aba?')) return;
+    savedGeneration = generation;
+    location.reload();
+  });
+
   window.organizerDemoStorage = {
     getItem(key) { return data.get(key) ?? null; },
     setItem(key, value) {
-      if (data.get(key) === value) return;
-      data.set(key, value);
-      if (!storageKeys.includes(key)) return;
+      if (!storageKeys.includes(key)) {
+        data.set(key, value);
+        return;
+      }
+      this.setItems({ [key]: value });
+    },
+    setItems(changes) {
+      this.lastError = '';
+      if (conflict) throw new Error('Gravação suspensa.');
+      const entries = Object.entries(changes).filter(([key, value]) => data.get(key) !== value);
+      if (!entries.length) return;
+      // O banco mede snapshot::text. O JSONB acrescenta espaços após os
+      // separadores do objeto externo. Os valores internos já são strings.
+      const next = { ...snapshotData(), ...changes };
+      const fields = Object.entries(next).map(([key, value]) => JSON.stringify(key) + ': ' + JSON.stringify(value));
+      const bytes = new TextEncoder().encode('{' + fields.join(', ') + '}').length;
+      if (bytes > 262144) {
+        this.lastError = 'Limite de 256 KiB da conta excedido em ' + (bytes - 262144) +
+          ' bytes. Reduza a seleção ou os dados antes de tentar novamente. Nada foi adicionado.';
+        document.getElementById('storage-warning').textContent = this.lastError;
+        throw new Error(this.lastError);
+      }
+      document.getElementById('storage-warning').textContent = '';
+      for (const [key, value] of entries) data.set(key, value);
       generation += 1;
-      if (!saving && !conflict) status.textContent = 'Aguardando salvamento automático…';
+      if (!saving) status.textContent = 'Aguardando salvamento automático…';
       scheduleSave();
     },
   };
@@ -375,7 +435,7 @@ async function startCloudDemo() {
     if (savedGeneration === generation) return Promise.resolve(true);
 
     const savingGeneration = generation;
-    const snapshot = Object.fromEntries(storageKeys.filter((key) => data.has(key)).map((key) => [key, data.get(key)]));
+    const snapshot = snapshotData();
     status.textContent = 'Salvando automaticamente…';
     saving = (async () => {
       try {
@@ -384,8 +444,7 @@ async function startCloudDemo() {
           const remote = await request('load', {});
           const alreadySaved = remote && storageKeys.every((key) => remote.data[key] === snapshot[key]);
           if (!alreadySaved) {
-            conflict = true;
-            status.textContent = 'Outra aba salvou alterações. Revise os dados desta tela antes de recarregar.';
+            stopSaving('Outra aba salvou alterações ou os dados expiraram. As edições estão suspensas.');
             return false;
           }
           next = remote.revision;
@@ -397,7 +456,11 @@ async function startCloudDemo() {
           ? 'Alterações salvas automaticamente.'
           : 'Aguardando salvamento automático…';
         return true;
-      } catch {
+      } catch (error) {
+        if (error.status >= 400 && error.status < 500 && ![408, 429].includes(error.status)) {
+          stopSaving('O servidor recusou a gravação. As edições estão suspensas.');
+          return false;
+        }
         status.textContent = 'O banco está indisponível. Mantenha a página aberta enquanto tentamos salvar novamente.';
         retryDelay = Math.min(retryDelay * 2, 30000);
         return false;
@@ -423,8 +486,14 @@ async function startCloudDemo() {
     let activeRequest;
     let loadVersion = 0;
 
-    function display(result) {
-      pending = Math.max(0, -result.balance);
+    let lastResult;
+    let edited = false;
+    amount.addEventListener('input', () => { edited = true; });
+
+    function display(result, background = false) {
+      lastResult = JSON.stringify(result);
+      if (!background) edited = false;
+      pending = result.incomplete ? 0 : Math.max(0, -result.balance);
       byId('own').textContent = currency.format(result.ownPaid / 100);
       byId('partner-label').textContent = result.partner + ' pagou';
       byId('partner').textContent = currency.format(result.partnerPaid / 100);
@@ -436,9 +505,13 @@ async function startCloudDemo() {
         ? 'Você precisa transferir ' + currency.format(pending / 100) + ' para ' + result.partner + '.'
         : result.balance > 0 ? result.partner + ' precisa transferir ' + currency.format(result.balance / 100) + ' para você.'
           : 'O mês está acertado.';
+      if (result.incomplete) {
+        for (const field of ['own', 'partner', 'own-due', 'partner-due']) byId(field).textContent = '—';
+        byId('balance').textContent = 'Dados do período expirados ou incompletos. Novos acertos estão suspensos. O histórico foi preservado.';
+      }
       byId('summary').hidden = false;
       form.hidden = !pending;
-      amount.value = pending ? (pending / 100).toFixed(2).replace('.', ',') : '';
+      if (!edited) amount.value = pending ? (pending / 100).toFixed(2).replace('.', ',') : '';
       byId('history').hidden = !result.history.length;
       byId('entries').replaceChildren(...result.history.map((entry) => {
         const row = document.createElement('li');
@@ -448,27 +521,32 @@ async function startCloudDemo() {
       }));
     }
 
-    async function refresh() {
-      if (location.hash !== '#acerto' || !month.value || submit.disabled) return;
+    async function refresh(background = false) {
+      if (location.hash !== '#acerto' || !month.value || submit.disabled || conflict) return;
       const version = ++loadVersion;
-      byId('summary').hidden = form.hidden = byId('history').hidden = true;
-      notice.textContent = 'Calculando o acerto…';
+      if (!background) {
+        edited = false;
+        lastResult = undefined;
+        byId('summary').hidden = form.hidden = byId('history').hidden = true;
+        notice.textContent = 'Calculando o acerto…';
+      }
       try {
         while (savedGeneration !== generation) {
           if (!await flushSave()) throw new Error('Aguarde o salvamento.');
         }
         const result = await request('settlement', { target_month: month.value });
-        if (version !== loadVersion) return;
-        display(result);
-        notice.textContent = '';
+        if (version !== loadVersion || location.hash !== '#acerto') return;
+        if (background && JSON.stringify(result) === lastResult) return;
+        display(result, background);
+        notice.textContent = background && edited ? 'O saldo mudou. Confira o valor informado antes de registrar.' : '';
       } catch {
-        if (version === loadVersion) notice.textContent = 'Não foi possível calcular o acerto. Abra a tela novamente após a conexão voltar.';
+        if (version === loadVersion && (!background || !lastResult)) notice.textContent = 'Não foi possível calcular o acerto. Abra a tela novamente após a conexão voltar.';
       }
     }
 
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
-      if (submit.disabled) return;
+      if (submit.disabled || conflict) return;
       const parts = amount.value.trim().match(/^(\d+)(?:[,.](\d{1,2}))?$/);
       const cents = parts ? Number(parts[1]) * 100 + Number((parts[2] ?? '').padEnd(2, '0')) : 0;
       if (!Number.isSafeInteger(cents) || cents < 1 || cents > pending) {
@@ -477,6 +555,7 @@ async function startCloudDemo() {
       }
       const signature = month.value + '/' + cents;
       if (activeRequest?.signature !== signature) activeRequest = { signature, id: crypto.randomUUID() };
+      loadVersion++;
       month.disabled = submit.disabled = true;
       try {
         const result = await request('record_settlement', { target_month: month.value, amount: cents, request_id: activeRequest.id });
@@ -505,6 +584,7 @@ async function startCloudDemo() {
     });
     window.addEventListener('hashchange', showSelectedMonth);
     showSelectedMonth();
+    window.addEventListener('organizer-refresh-settlement', () => refresh(true));
   }
 
   function setupBackup() {
@@ -517,7 +597,7 @@ async function startCloudDemo() {
         while (savedGeneration !== generation) {
           if (!await flushSave()) throw new Error('Há alterações pendentes.');
         }
-        const [snapshot, settlements] = await Promise.all([request('load', {}), request('export_settlements', {})]);
+        const { snapshot, settlements } = await request('backup', {});
         const records = Object.fromEntries(Object.entries(snapshot?.data ?? {})
           .map(([key, value]) => [key, JSON.parse(value)]));
         const exportedAt = new Date().toISOString();
@@ -526,7 +606,8 @@ async function startCloudDemo() {
           version: 1,
           exportedAt,
           records,
-          classifications: categoryCatalog,
+          revision: snapshot?.revision ?? 0,
+          classifications: parseCategoryCatalog(records['organizer-demo-gastos-v1-categorias'] ?? {}),
           sharedReceived: snapshot?.shared ?? [],
           settlements,
         };
@@ -544,15 +625,16 @@ async function startCloudDemo() {
   setupProfile();
   document.querySelector('.footer-hint').textContent = 'As alterações são salvas automaticamente na conta. Os registros fictícios ficam disponíveis por 30 dias após o último salvamento.';
   status.textContent = revision ? 'Dados de teste carregados do banco.' : 'Banco de testes conectado.';
-  app.hidden = false;
   startDemo(() => {
+    app.hidden = false;
     setupSettlement();
     setupBackup();
   });
 
   let checkingShared = false;
   async function refreshShared() {
-    if (document.hidden || checkingShared) return;
+    if (document.hidden || checkingShared || conflict) return;
+    if (location.hash === '#acerto') window.dispatchEvent(new Event('organizer-refresh-settlement'));
     checkingShared = true;
     try {
       const snapshot = await request('load', {});
