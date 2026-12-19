@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Organizer · Controle de gastos</title>
     <script src="./theme.js?v=visual-bancario-1"></script>
-    <link rel="stylesheet" href="./style.css?v=compartilhar-cartao-1">
+    <link rel="stylesheet" href="./style.css?v=menu-celular-1">
   </head>
   <body>
     <section class="demo-cloud-panel" id="demo-cloud-panel" aria-label="Banco de testes" hidden>
@@ -79,19 +79,6 @@
     <main hidden>
       <div id="dashboard-view">
         <header class="topbar">
-          <details class="account-menu" id="account-menu">
-            <summary aria-label="Abrir menu do Organizer">
-              <svg width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                <path d="M3 5h18M3 12h18M3 19h18"/>
-              </svg>
-              <span class="visually-hidden">Menu</span>
-            </summary>
-            <nav class="menu-popover" aria-label="Menu do Organizer">
-              <button type="button" id="open-profile" aria-controls="profile-panel">Meu perfil</button>
-              <button type="button" id="demo-logout" hidden>Sair</button>
-              <button type="button" id="open-settings" aria-controls="settings-panel">Configurações</button>
-            </nav>
-          </details>
           <a class="brand" href="#inicio" aria-label="Organizer, início">Organizer</a>
           <a class="menu-avatar" href="#perfil" aria-label="Meu perfil"><span id="demo-menu-initial" aria-hidden="true"></span></a>
         </header>
@@ -100,10 +87,25 @@
         <section class="summary" aria-labelledby="total-title">
           <div class="summary-heading">
             <h2 id="total-title">Resumo do mês</h2>
-            <div class="summary-month-control">
-              <button type="button" id="summary-prev" aria-label="Resumo do mês anterior">‹</button>
-              <span id="month" aria-live="polite"></span>
-              <button type="button" id="summary-next" aria-label="Resumo do mês seguinte">›</button>
+            <div class="summary-toolbar">
+              <div class="summary-month-control">
+                <button type="button" id="summary-prev" aria-label="Resumo do mês anterior">‹</button>
+                <span id="month" aria-live="polite"></span>
+                <button type="button" id="summary-next" aria-label="Resumo do mês seguinte">›</button>
+              </div>
+              <details class="account-menu" id="account-menu">
+                <summary aria-label="Abrir menu do Organizer">
+                  <svg width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <path d="M3 5h18M3 12h18M3 19h18"/>
+                  </svg>
+                  Menu
+                </summary>
+                <nav class="menu-popover" aria-label="Menu do Organizer">
+                  <button type="button" id="open-profile" aria-controls="profile-panel">Meu perfil</button>
+                  <button type="button" id="open-settings" aria-controls="settings-panel">Configurações</button>
+                  <button type="button" id="demo-logout" hidden>Sair</button>
+                </nav>
+              </details>
             </div>
           </div>
           <button id="summary-current" type="button" class="summary-current" hidden>Ver mês atual</button>
