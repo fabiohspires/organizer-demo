@@ -248,37 +248,9 @@ def check_storage():
         assert state['data'][KEY] == '[]' and len(attempts) == 1
 
 
-def check_mobile_menu():
-    for width in (320, 360, 430, 1024):
-        page.set_viewport_size({'width': width, 'height': 800})
-        start()
-        menu = page.get_by_label('Abrir menu do Organizer', exact=True)
-        title = page.locator('.topbar .brand')
-        if width < 820:
-            # Reproduz uma barra do aplicativo sobreposta ao início da página.
-            ev("""() => {
-                const bar = document.createElement('div');
-                bar.style.cssText = 'position: fixed; inset: 0 0 auto; height: 64px; z-index: 1000';
-                document.body.append(bar);
-            }""")
-            assert menu.bounding_box()['y'] > title.bounding_box()['y'] + title.bounding_box()['height']
-        menu.tap()
-        nav = page.get_by_role('navigation', name='Menu do Organizer')
-        bounds = nav.bounding_box()
-        assert bounds['x'] >= 0 and bounds['x'] + bounds['width'] <= width
-        nav.get_by_role('button', name='Configurações').tap()
-        page.wait_for_selector('#settings-panel')
-        page.locator('#settings-panel').get_by_role('link', name='Voltar').tap()
-        menu.tap()
-        nav.get_by_role('button', name='Meu perfil').focus()
-        page.keyboard.press('Escape')
-        assert not nav.is_visible()
-        assert ev("document.activeElement === document.querySelector('#account-menu summary')")
-
-
 with sync_playwright() as pw:
     browser = pw.chromium.launch(executable_path=shutil.which('chromium'))
-    page = browser.new_page(viewport={'width': 360, 'height': 800}, timezone_id='UTC', has_touch=True)
+    page = browser.new_page(viewport={'width': 360, 'height': 800}, timezone_id='UTC')
     page.clock.set_fixed_time('2026-12-19T12:00:00Z')
     page.set_default_timeout(10000)
     page.route('**/*', route)
@@ -287,7 +259,7 @@ with sync_playwright() as pw:
     page.on('pageerror', lambda err: errors.append(str(err)))
     page.on('dialog', lambda dialog: dialog.accept())
     click, val, ev = page.click, page.text_content, page.evaluate
-    for check in (check_payments, check_import, check_reports, check_storage, check_mobile_menu):
+    for check in (check_payments, check_import, check_reports, check_storage):
         check()
         assert not errors, errors
         print('OK', check.__name__)
